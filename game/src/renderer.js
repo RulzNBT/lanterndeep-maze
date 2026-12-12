@@ -22,7 +22,7 @@ export function renderGameFrame(ctx, state) {
   ctx.beginPath();
   ctx.rect(0, 0, VIEW.playWidth, VIEW.height);
   ctx.clip();
-  ctx.fillStyle = '#0b0e1f';
+  ctx.fillStyle = '#11142e';
   ctx.fillRect(0, 0, VIEW.playWidth, VIEW.height);
 
   drawMazeTiles(ctx, state, camera);
@@ -35,6 +35,7 @@ export function renderGameFrame(ctx, state) {
   drawParticles(ctx, state, camera);
   drawWarmLanternGlow(ctx, state);
   drawLanternDarkness(ctx, state);
+  drawWallTorches(ctx, state, camera);
   drawExitBeacon(ctx, state);
   drawCompassPulse(ctx, state);
   drawStingFlash(ctx, state);
@@ -77,17 +78,16 @@ function drawMazeTiles(ctx, state, camera) {
   }
 }
 
-function drawStoneFloorTile(ctx, tileX, tileY, x, y, size) {
-  const variation = hashTileCoordinates(tileX, tileY, 3);
-  const lightness = 13 + Math.floor(variation * 6);
-  ctx.fillStyle = 'hsl(232, 32%, ' + lightness + '%)';
+function drawStoneFloorTile(ctx, tileX, tileY, x, y, size) {  const variation = hashTileCoordinates(tileX, tileY, 3);
+  const lightness = 25 + Math.floor(variation * 7);
+  ctx.fillStyle = 'hsl(232, 34%, ' + lightness + '%)';
   ctx.fillRect(x, y, size, size);
-  ctx.strokeStyle = 'rgba(90, 102, 170, 0.16)';
+  ctx.strokeStyle = 'rgba(120, 134, 205, 0.28)';
   ctx.lineWidth = 1;
   ctx.strokeRect(x + 0.5, y + 0.5, size - 1, size - 1);
 
   // Deterministic speckles and the odd hairline crack.
-  ctx.fillStyle = 'rgba(160, 175, 235, 0.20)';
+  ctx.fillStyle = 'rgba(190, 202, 250, 0.34)';
   for (let i = 0; i < 4; i++) {
     const sx = x + 6 + hashTileCoordinates(tileX, tileY, 10 + i) * (size - 12);
     const sy = y + 6 + hashTileCoordinates(tileX, tileY, 20 + i) * (size - 12);
@@ -108,19 +108,19 @@ function drawStoneFloorTile(ctx, tileX, tileY, x, y, size) {
 
 function drawStoneWallTile(ctx, maze, tileX, tileY, x, y, size) {
   const variation = hashTileCoordinates(tileX, tileY, 7);
-  ctx.fillStyle = '#1b1f3d';
+  ctx.fillStyle = '#2c3266';
   ctx.fillRect(x, y, size, size);
 
   const inset = 3;
-  const blockLightness = 24 + Math.floor(variation * 7);
-  ctx.fillStyle = 'hsl(233, 38%, ' + blockLightness + '%)';
+  const blockLightness = 40 + Math.floor(variation * 8);
+  ctx.fillStyle = 'hsl(233, 42%, ' + blockLightness + '%)';
   ctx.fillRect(x + inset, y + inset, size - inset * 2, size - inset * 2);
 
   // Bevel: bright top and left edges, deep shadow at the base, so
   // walls read as raised stone against the darker floor at a glance.
-  ctx.fillStyle = 'rgba(168, 184, 255, 0.42)';
-  ctx.fillRect(x + inset, y + inset, size - inset * 2, 4);
-  ctx.fillStyle = 'rgba(140, 158, 235, 0.26)';
+  ctx.fillStyle = 'rgba(205, 216, 255, 0.65)';
+  ctx.fillRect(x + inset, y + inset, size - inset * 2, 5);
+  ctx.fillStyle = 'rgba(170, 186, 250, 0.42)';
   ctx.fillRect(x + inset, y + inset, 4, size - inset * 2);
   ctx.fillStyle = 'rgba(4, 6, 18, 0.55)';
   ctx.fillRect(x + inset, y + size - inset - 6, size - inset * 2, 6);
@@ -143,9 +143,60 @@ function drawStoneWallTile(ctx, maze, tileX, tileY, x, y, size) {
 
   // A lit lip where the wall meets open floor below.
   if (tileY + 1 < maze.height && maze.tiles[tileY + 1][tileX] === 0) {
-    ctx.fillStyle = 'rgba(190, 205, 255, 0.20)';
+    ctx.fillStyle = 'rgba(215, 226, 255, 0.38)';
     ctx.fillRect(x, y + size - 3, size, 3);
   }
+}
+
+// Wall torches: deterministic sconces on some walls facing open
+// floor, drawn after the darkness so corridors carry visible warm
+// landmarks across the whole frame, not only inside the lantern pool.
+function drawWallTorches(ctx, state, camera) {
+  const maze = state.maze;
+  const size = VIEW.tileSize;
+  const minX = Math.max(0, Math.floor(camera.x / size));
+  const maxX = Math.min(maze.width - 1, Math.ceil((camera.x + VIEW.playWidth) / size));
+  const minY = Math.max(0, Math.floor(camera.y / size));
+  const maxY = Math.min(maze.height - 1, Math.ceil((camera.y + VIEW.height) / size));
+  ctx.save();
+  for (let y = minY; y <= maxY; y++) {
+    for (let x = minX; x <= maxX; x++) {
+      if (maze.tiles[y][x] !== 1) continue;
+      if (y + 1 >= maze.height || maze.tiles[y + 1][x] !== 0) continue;
+      if (hashTileCoordinates(x, y, 41) > 0.16) continue;
+      const pos = tileScreenPosition(camera, x, y);
+      const cx = pos.x + size / 2;
+      const cy = pos.y + size - 14;
+      const flicker = 1 + Math.sin(state.now * 11 + x * 3.1 + y * 1.7) * 0.12;
+      ctx.globalCompositeOperation = 'lighter';
+      const glow = ctx.createRadialGradient(cx, cy - 8, 0, cx, cy - 8, 92 * flicker);
+      glow.addColorStop(0, 'rgba(255, 176, 84, 0.40)');
+      glow.addColorStop(0.5, 'rgba(255, 140, 50, 0.16)');
+      glow.addColorStop(1, 'rgba(255, 120, 40, 0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(cx - 96, cy - 104, 192, 192);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.fillStyle = '#3a2a18';
+      ctx.fillRect(cx - 3, cy, 6, 12);
+      ctx.fillStyle = '#8a5a2b';
+      ctx.fillRect(cx - 6, cy - 4, 12, 6);
+      ctx.fillStyle = '#ffb054';
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - 24 * flicker);
+      ctx.quadraticCurveTo(cx + 8, cy - 10, cx + 5, cy - 3);
+      ctx.quadraticCurveTo(cx, cy + 1, cx - 5, cy - 3);
+      ctx.quadraticCurveTo(cx - 8, cy - 10, cx, cy - 24 * flicker);
+      ctx.fill();
+      ctx.fillStyle = '#fff3c4';
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - 15 * flicker);
+      ctx.quadraticCurveTo(cx + 4, cy - 8, cx + 2.5, cy - 3);
+      ctx.quadraticCurveTo(cx, cy, cx - 2.5, cy - 3);
+      ctx.quadraticCurveTo(cx - 4, cy - 8, cx, cy - 15 * flicker);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
 }
 
 function drawChalkMarks(ctx, state, camera) {

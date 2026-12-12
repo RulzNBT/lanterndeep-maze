@@ -28,13 +28,14 @@ export function drawLanternDarkness(ctx, state) {
   const radius = flickeringLightRadius(state);
   const playerX = state.player.x * VIEW.tileSize - state.camera.x;
   const playerY = state.player.y * VIEW.tileSize - state.camera.y;
-  const gradient = ctx.createRadialGradient(playerX, playerY, radius * 0.32, playerX, playerY, radius * 1.95);
-  // Max alpha stays below full black so distant wall structure
-  // remains faintly readable (even shrunk) without losing the dark.
+  const gradient = ctx.createRadialGradient(playerX, playerY, radius * 0.32, playerX, playerY, radius * 2.35);
+  // Ambient floor stays readable: max alpha 0.60 over brighter stone
+  // keeps distant wall structure legible even shrunk to a contact
+  // sheet, while the lantern pool still reads as the light source.
   gradient.addColorStop(0, 'rgba(3, 5, 16, 0)');
-  gradient.addColorStop(0.42, 'rgba(3, 5, 16, 0.14)');
-  gradient.addColorStop(0.72, 'rgba(3, 5, 16, 0.66)');
-  gradient.addColorStop(1, 'rgba(2, 3, 12, 0.89)');
+  gradient.addColorStop(0.42, 'rgba(3, 5, 16, 0.05)');
+  gradient.addColorStop(0.72, 'rgba(3, 5, 16, 0.32)');
+  gradient.addColorStop(1, 'rgba(2, 3, 12, 0.60)');
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, VIEW.playWidth, VIEW.height);
 }
