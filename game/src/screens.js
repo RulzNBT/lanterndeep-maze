@@ -136,7 +136,7 @@ function drawRunSummaryScreen(ctx, state, stats) {
   ctx.font = '900 45px system-ui, sans-serif';
   ctx.fillText('LANTERNDEEP CONQUERED', VIEW.playWidth / 2, panelY + 96);
 
-  drawRankBadge(ctx, summary.rank, VIEW.playWidth / 2, panelY + 196);
+  drawRankBadge(ctx, summary.rank, VIEW.playWidth / 2, panelY + 212);
 
   const rows = [
     ['Total time', formatRaceTime(summary.totalTime)],
@@ -186,9 +186,11 @@ function drawRankBadge(ctx, rank, centreX, centreY) {
   ctx.fillStyle = color;
   ctx.font = '900 74px system-ui, sans-serif';
   ctx.fillText(rank, centreX, centreY + 4);
+  // The label crowns the badge from above, clear of the title
+  // overhead and the stats table below.
   ctx.fillStyle = '#aeb8e8';
   ctx.font = '700 16px system-ui, sans-serif';
-  ctx.fillText('R U N   R A N K', centreX, centreY + 84);
+  ctx.fillText('R U N   R A N K', centreX, centreY - 80);
 }
 
 function drawSummaryPanel(ctx, panelX, panelY, panelWidth, panelHeight) {

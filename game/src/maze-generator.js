@@ -3,10 +3,39 @@
 // separate the start from the exit, with every key reachable before
 // any door is opened. That guarantees each level is solvable while
 // still forcing the player to detour for keys.
+//
+// A layout only counts when it carries at least one locked door and
+// exactly as many reachable keys (opening a door consumes a key, so
+// fewer keys than doors could strand the player). Some seeds knock
+// through so many loops that no single tile cuts the route inside
+// the door distance band — the old level 4 shipped with zero doors
+// and zero keys that way. Generation therefore retries with
+// deterministic seed offsets, gradually knocking through fewer
+// loops, until a valid layout lands. The first attempt is the
+// level's own seed, so levels that already generate cleanly keep
+// their exact layout; a loop-free maze is a tree whose solution
+// path always offers cut tiles, so the retry always terminates.
 import { createSeededRandom } from './seeded-random.js';
 
 export function generateMazeWithSeed(level) {
-  const rng = createSeededRandom(level.seed);
+  let bestValid = null;
+  for (let attempt = 0; attempt < 120; attempt++) {
+    const seed = level.seed + attempt * 7919;
+    const loopCount = Math.max(0, level.loopCount - Math.floor(attempt / 12));
+    const maze = buildMazeAttempt(level, seed, loopCount);
+    const valid = maze.doors.length >= 1 && maze.keys.length === maze.doors.length;
+    if (!valid) continue;
+    if (maze.doors.length >= level.doorCount) return maze;
+    if (!bestValid || maze.doors.length > bestValid.doors.length) bestValid = maze;
+  }
+  // Unreachable in practice: loop-free attempts always produce a
+  // valid layout long before the cap. Return the best valid layout
+  // seen rather than ever shipping a doorless level.
+  return bestValid;
+}
+
+function buildMazeAttempt(level, seed, loopCount) {
+  const rng = createSeededRandom(seed);
   const width = level.width;
   const height = level.height;
   const tiles = [];
@@ -15,7 +44,7 @@ export function generateMazeWithSeed(level) {
   }
 
   carveBacktrackerMaze(tiles, width, height, rng);
-  knockThroughLoops(tiles, width, height, level.loopCount, rng);
+  knockThroughLoops(tiles, width, height, loopCount, rng);
 
   const start = { x: 1, y: 1 };
   const distances = computeTileDistances(tiles, width, height, start, null);
@@ -30,8 +59,19 @@ export function generateMazeWithSeed(level) {
   const taken = new Set([start.x + ',' + start.y, exit.x + ',' + exit.y]);
   doors.forEach((door) => taken.add(door.x + ',' + door.y));
 
+  // Keys sit on floor reachable before any door opens, preferably a
+  // real detour from the start. The distance floor only relaxes when
+  // the reachable pocket is too small to hold every key, so a valid
+  // layout never strands the player short of a key.
+  let keyCandidates = [];
+  for (const minKeyDistance of [4, 2, 1, 0]) {
+    keyCandidates = floorTiles.filter(
+      (tile) => reachableBeforeDoors[tile.y][tile.x] >= minKeyDistance
+    );
+    if (keyCandidates.length >= doors.length) break;
+  }
   const keys = placeItemsOnFloor(
-    floorTiles.filter((tile) => reachableBeforeDoors[tile.y][tile.x] >= 4),
+    keyCandidates,
     doors.length, taken, 4, rng
   ).map((tile) => ({ x: tile.x, y: tile.y, taken: false, phase: rng.range(0, Math.PI * 2) }));
 

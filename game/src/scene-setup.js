@@ -150,8 +150,9 @@ function stageCoverScene(state) {
   state.mode = 'playing';
 }
 
-// Biome 2 (level 3, sunken teal): the moment a brass key turns and
-// the barred gate grinds upward, wisp waiting on the far side.
+// Biome 2 (level 3, sunken teal): key in hand, standing right in
+// front of the closed barred gate it is about to open, wisp waiting
+// on the far side.
 function stageBiomeTwoScene(state) {
   startLevel(state, 2);
   const path = solutionPath(state);
@@ -159,28 +160,25 @@ function stageBiomeTwoScene(state) {
   let doorIndex = path.findIndex((tile) => doorTiles.has(tileKey(tile.x, tile.y)));
   if (doorIndex < 6) doorIndex = Math.min(path.length - 4, 14);
   const doorTile = path[doorIndex];
-  const playerIndex = Math.max(0, doorIndex - 2);
-  teleportToPathTile(state, path, playerIndex);
-  const ahead = path[Math.min(path.length - 1, doorIndex + 1)];
-  state.player.facing = ahead.x >= state.player.x ? 1 : -1;
+  const playerIndex = Math.max(0, doorIndex - 1);
+  const playerTile = teleportToPathTile(state, path, playerIndex);
+  // Stand right in front of the bars but outside the auto-open
+  // radius: a held key turns the moment the player steps closer,
+  // and this frame is the breath before that happens.
+  state.player.x += Math.sign(playerTile.x - doorTile.x) * 0.35;
+  state.player.y += Math.sign(playerTile.y - doorTile.y) * 0.35;
+  state.player.facing = doorTile.x >= state.player.x ? 1 : -1;
   inkExploredAlongPath(state, path, playerIndex, 1, 9001, 0.3);
   topUpExploredBranches(state, path, playerIndex, 0.42, 6161);
 
   state.timer = 143.7;
   state.steps = 512;
   state.oil = 57;
-  state.keysHeld = 0;
+  state.keysHeld = 1;
   state.chalkLeft = Math.max(0, state.level.chalk - 2);
   state.chalkUsed = 2;
   state.compassLeft = Math.max(0, state.level.compass - 1);
   if (state.maze.keys.length > 0) state.maze.keys[0].taken = true;
-
-  // The gate is caught mid-grind, bars half raised.
-  const door = state.maze.doors.find((d) => d.x === doorTile.x && d.y === doorTile.y);
-  if (door) {
-    door.open = true;
-    door.openAmount = 0;
-  }
 
   const chalkA = path[Math.max(0, playerIndex - 5)];
   const chalkB = path[Math.max(0, playerIndex - 2)];

@@ -63,6 +63,7 @@ function tileScreenPosition(camera, tileX, tileY) {
 function drawMazeTiles(ctx, state, camera) {
   const maze = state.maze;
   const palette = biomePaletteForLevel(state.levelIndex);
+  const biome = Math.min(2, Math.floor(state.levelIndex / 2));
   const size = VIEW.tileSize;
   const minX = Math.max(0, Math.floor(camera.x / size));
   const maxX = Math.min(maze.width - 1, Math.ceil((camera.x + VIEW.playWidth) / size));
@@ -73,9 +74,9 @@ function drawMazeTiles(ctx, state, camera) {
     for (let x = minX; x <= maxX; x++) {
       const pos = tileScreenPosition(camera, x, y);
       if (maze.tiles[y][x] === 1) {
-        drawStoneWallTile(ctx, maze, palette, x, y, pos.x, pos.y, size);
+        drawStoneWallTile(ctx, maze, palette, biome, x, y, pos.x, pos.y, size);
       } else {
-        drawStoneFloorTile(ctx, palette, x, y, pos.x, pos.y, size);
+        drawStoneFloorTile(ctx, palette, biome, x, y, pos.x, pos.y, size);
       }
     }
   }
@@ -85,7 +86,7 @@ function drawMazeTiles(ctx, state, camera) {
 // a whisper of per-tile variation, and grid/crack detail thinned by
 // roughly a third so the bright wall tops carry the maze structure
 // when the frame is shrunk to a contact sheet.
-function drawStoneFloorTile(ctx, palette, tileX, tileY, x, y, size) {
+function drawStoneFloorTile(ctx, palette, biome, tileX, tileY, x, y, size) {
   const variation = hashTileCoordinates(tileX, tileY, 3);
   ctx.fillStyle = palette.floor;
   ctx.fillRect(x, y, size, size);
@@ -114,13 +115,80 @@ function drawStoneFloorTile(ctx, palette, tileX, tileY, x, y, size) {
     ctx.lineTo(startX + 4, y + size - 12);
     ctx.stroke();
   }
+
+  drawFloorBiomeDetail(ctx, palette, biome, tileX, tileY, x, y, size);
+}
+
+// Coordinate-hashed micro-detail per biome. Every mark is a whisper
+// of alpha over the unchanged base colours, so the wall-top vs
+// floor luminance gap — and corridor readability shrunk to a
+// contact sheet — stays exactly where it was.
+function drawFloorBiomeDetail(ctx, palette, biome, tileX, tileY, x, y, size) {
+  if (biome === 0) {
+    // Pale stone seams: one light joint line across some slabs.
+    if (hashTileCoordinates(tileX, tileY, 51) <= 0.45) return;
+    const offset = 14 + hashTileCoordinates(tileX, tileY, 52) * (size - 28);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.10)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    if (hashTileCoordinates(tileX, tileY, 53) > 0.5) {
+      ctx.moveTo(x + 6, y + offset);
+      ctx.lineTo(x + size - 6, y + offset);
+    } else {
+      ctx.moveTo(x + offset, y + 6);
+      ctx.lineTo(x + offset, y + size - 6);
+    }
+    ctx.stroke();
+  } else if (biome === 1) {
+    // Standing water and moss in the sunken halls.
+    if (hashTileCoordinates(tileX, tileY, 55) > 0.52) {
+      const puddleX = x + 16 + hashTileCoordinates(tileX, tileY, 56) * (size - 32);
+      const puddleY = y + 16 + hashTileCoordinates(tileX, tileY, 57) * (size - 32);
+      ctx.fillStyle = 'rgba(' + palette.accentRgb + ', 0.10)';
+      ctx.beginPath();
+      ctx.ellipse(puddleX, puddleY, 13, 7, 0.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(153, 246, 228, 0.16)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.ellipse(puddleX, puddleY, 13, 7, 0.4, Math.PI * 1.05, Math.PI * 1.75);
+      ctx.stroke();
+    }
+    if (hashTileCoordinates(tileX, tileY, 58) > 0.55) {
+      ctx.fillStyle = 'rgba(45, 212, 191, 0.17)';
+      for (let i = 0; i < 3; i++) {
+        const mossX = x + 7 + hashTileCoordinates(tileX, tileY, 60 + i) * 18;
+        const mossY = y + size - 9 - hashTileCoordinates(tileX, tileY, 64 + i) * 12;
+        ctx.beginPath();
+        ctx.arc(mossX, mossY, 2.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  } else {
+    // Hairline crystal veins threading the obsidian floor.
+    if (hashTileCoordinates(tileX, tileY, 67) <= 0.48) return;
+    const veinX = x + 10 + hashTileCoordinates(tileX, tileY, 68) * 20;
+    const jointX = veinX + 12 + hashTileCoordinates(tileX, tileY, 69) * 14;
+    const jointY = y + 22 + hashTileCoordinates(tileX, tileY, 70) * 18;
+    ctx.strokeStyle = 'rgba(' + palette.accentRgb + ', 0.22)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(veinX, y + 8);
+    ctx.lineTo(jointX, jointY);
+    ctx.lineTo(jointX + 8, y + size - 9);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.38)';
+    ctx.beginPath();
+    ctx.arc(jointX, jointY, 1.3, 0, Math.PI * 2);
+    ctx.fill();
+  }
 }
 
 // A wall tile is a raised block: bright top face over a darker front
 // face. The top face is the lightest large surface in the frame and
 // the floor the darkest, so corridors trace themselves in negative
 // space even at thumbnail size, in every biome.
-function drawStoneWallTile(ctx, maze, palette, tileX, tileY, x, y, size) {
+function drawStoneWallTile(ctx, maze, palette, biome, tileX, tileY, x, y, size) {
   const variation = hashTileCoordinates(tileX, tileY, 7);
   const frontHeight = 15;
 
@@ -161,10 +229,83 @@ function drawStoneWallTile(ctx, maze, palette, tileX, tileY, x, y, size) {
   ctx.fillStyle = 'rgba(0, 0, 0, 0.30)';
   ctx.fillRect(x, y + size - 3, size, 3);
 
+  drawWallBiomeDetail(ctx, palette, biome, tileX, tileY, x, y, size, inset, frontHeight);
+
   // A lit lip where the wall meets open floor below.
   if (tileY + 1 < maze.height && maze.tiles[tileY + 1][tileX] === 0) {
     ctx.fillStyle = 'rgba(' + palette.wallTopRgb + ', 0.55)';
     ctx.fillRect(x, y + size - 2, size, 2);
+  }
+}
+
+// Wall-top micro-detail per biome, same whisper-alpha rule as the
+// floor: seams in the slate halls, moss and damp in the sunken
+// gallery, crystal veins in the violet deep. The bright top face
+// keeps its exact base colour underneath.
+function drawWallBiomeDetail(ctx, palette, biome, tileX, tileY, x, y, size, inset, frontHeight) {
+  const topWidth = size - inset * 2;
+  const topHeight = size - frontHeight - inset;
+  if (biome === 0) {
+    if (hashTileCoordinates(tileX, tileY, 71) <= 0.4) return;
+    const seamOffset = 12 + hashTileCoordinates(tileX, tileY, 72) * (topWidth - 24);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    if (hashTileCoordinates(tileX, tileY, 73) > 0.5) {
+      ctx.moveTo(x + inset + seamOffset, y + inset + 3);
+      ctx.lineTo(x + inset + seamOffset, y + inset + topHeight - 3);
+    } else {
+      const seamY = y + inset + 8 + hashTileCoordinates(tileX, tileY, 74) * (topHeight - 16);
+      ctx.moveTo(x + inset + 3, seamY);
+      ctx.lineTo(x + inset + topWidth - 3, seamY);
+    }
+    ctx.stroke();
+  } else if (biome === 1) {
+    if (hashTileCoordinates(tileX, tileY, 75) > 0.45) {
+      // Moss creeping over one corner of the cap.
+      const cornerX = hashTileCoordinates(tileX, tileY, 76) > 0.5 ? x + size - inset - 8 : x + inset + 8;
+      ctx.fillStyle = 'rgba(22, 101, 52, 0.30)';
+      for (let i = 0; i < 4; i++) {
+        const mossX = cornerX + (hashTileCoordinates(tileX, tileY, 77 + i) - 0.5) * 16;
+        const mossY = y + inset + 5 + hashTileCoordinates(tileX, tileY, 81 + i) * 14;
+        ctx.beginPath();
+        ctx.arc(mossX, mossY, 2.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = 'rgba(45, 212, 191, 0.20)';
+      ctx.beginPath();
+      ctx.arc(cornerX, y + inset + 9, 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (hashTileCoordinates(tileX, tileY, 85) > 0.55) {
+      // A damp streak weeping down the front face.
+      const streakX = x + 10 + hashTileCoordinates(tileX, tileY, 86) * (size - 20);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.16)';
+      ctx.fillRect(streakX, y + size - frontHeight, 3, frontHeight - 3);
+    }
+  } else {
+    if (hashTileCoordinates(tileX, tileY, 87) <= 0.42) return;
+    const veinX = x + inset + 8 + hashTileCoordinates(tileX, tileY, 88) * 18;
+    const jointX = veinX + 14 + hashTileCoordinates(tileX, tileY, 89) * 16;
+    const jointY = y + inset + 12 + hashTileCoordinates(tileX, tileY, 90) * (topHeight - 22);
+    ctx.strokeStyle = 'rgba(' + palette.accentRgb + ', 0.34)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(veinX, y + inset + 4);
+    ctx.lineTo(jointX, jointY);
+    ctx.lineTo(jointX + 10, y + inset + topHeight - 4);
+    ctx.stroke();
+    if (hashTileCoordinates(tileX, tileY, 91) > 0.6) {
+      // A tiny crystal diamond where the vein forks.
+      ctx.fillStyle = 'rgba(' + palette.accentRgb + ', 0.50)';
+      ctx.beginPath();
+      ctx.moveTo(jointX, jointY - 5);
+      ctx.lineTo(jointX + 3.5, jointY);
+      ctx.lineTo(jointX, jointY + 5);
+      ctx.lineTo(jointX - 3.5, jointY);
+      ctx.closePath();
+      ctx.fill();
+    }
   }
 }
 
