@@ -1,6 +1,6 @@
 // Title, level-complete, and pause screens, drawn over the live
 // maze so the lantern light and teal beacon stay visible behind them.
-import { VIEW, formatRaceTime } from './game-state.js';
+import { VIEW, buildRunSummary, formatRaceTime } from './game-state.js';
 import { LEVEL_DEFINITIONS } from './level-definitions.js';
 
 export function drawTitleScreen(ctx, state) {
@@ -9,34 +9,37 @@ export function drawTitleScreen(ctx, state) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
+  const centreX = VIEW.playWidth / 2;
   ctx.fillStyle = '#5eead4';
   ctx.font = '700 21px system-ui, sans-serif';
-  ctx.fillText('S I X   D E S C E N T S   ·   O N E   L A N T E R N', VIEW.width / 2, 92);
+  ctx.fillText('S I X   D E S C E N T S   ·   O N E   L A N T E R N', centreX, 92);
 
   ctx.fillStyle = '#ffd98a';
-  ctx.font = '900 96px system-ui, sans-serif';
-  ctx.fillText('LANTERNDEEP', VIEW.width / 2, 168);
+  ctx.font = '900 92px system-ui, sans-serif';
+  ctx.fillText('LANTERNDEEP', centreX, 168);
 
   ctx.fillStyle = '#e6e9ff';
   ctx.font = '600 25px system-ui, sans-serif';
-  ctx.fillText('Carry your lantern through the stone dark to the teal gate —', VIEW.width / 2, 232);
-  ctx.fillText('before the oil runs out.', VIEW.width / 2, 264);
+  ctx.fillText('Carry your lantern through the stone dark to the teal gate —', centreX, 232);
+  ctx.fillText('before the oil runs out.', centreX, 264);
 
   drawHowToPlayPanel(ctx, state);
 
-  const button = { id: 'start', x: VIEW.width / 2 - 170, y: 566, width: 340, height: 64 };
+  const button = { id: 'start', x: centreX - 170, y: 566, width: 340, height: 64 };
   state.buttons = [button];
   drawScreenButton(ctx, state, button, 'BEGIN THE DESCENT');
 
   ctx.fillStyle = '#aeb8e8';
   ctx.font = '600 18px system-ui, sans-serif';
-  ctx.fillText('or press ENTER', VIEW.width / 2, 662);
+  ctx.fillText('or press ENTER', centreX, 662);
 }
 
 function drawHowToPlayPanel(ctx, state) {
-  const panelX = VIEW.width / 2 - 430;
+  // Centred in the gameplay viewport only: the panel ends well clear
+  // of the HUD panel instead of sliding underneath it.
+  const panelWidth = 780;
+  const panelX = (VIEW.playWidth - panelWidth) / 2;
   const panelY = 300;
-  const panelWidth = 860;
   const panelHeight = 238;
   ctx.fillStyle = 'rgba(13, 16, 38, 0.88)';
   ctx.fillRect(panelX, panelY, panelWidth, panelHeight);
@@ -45,12 +48,12 @@ function drawHowToPlayPanel(ctx, state) {
   ctx.strokeRect(panelX, panelY, panelWidth, panelHeight);
 
   const rows = [
-    ['Move', 'WASD, arrows, or hold mouse · SHIFT hurries but burns oil'],
+    ['Move', 'WASD, arrows, or mouse · SHIFT hurries, burns oil'],
     ['Goal', 'Reach the glowing teal gate on every level'],
-    ['Keys & doors', 'Brass keys open barred gates that block the route'],
-    ['Wisps', 'A violet sting costs +10 seconds and splashes oil away'],
-    ['Tools', 'SPACE chalk marks dead ends · C compass pulse points to the gate'],
-    ['Oil', 'Empty oil dims and slows you — run goes on'],
+    ['Keys & doors', 'Brass keys open barred gates blocking the route'],
+    ['Wisps', 'A violet sting costs +10s and splashes oil away'],
+    ['Tools', 'SPACE chalk · C compass arc to the gate'],
+    ['Oil', 'Empty oil dims and slows you — the run goes on'],
   ];
   ctx.textBaseline = 'middle';
   rows.forEach((row, index) => {
@@ -58,39 +61,39 @@ function drawHowToPlayPanel(ctx, state) {
     ctx.textAlign = 'right';
     ctx.fillStyle = '#ffd98a';
     ctx.font = '800 20px system-ui, sans-serif';
-    ctx.fillText(row[0], panelX + 205, rowY);
+    ctx.fillText(row[0], panelX + 190, rowY);
     ctx.textAlign = 'left';
     ctx.fillStyle = '#eef0ff';
     ctx.font = '600 20px system-ui, sans-serif';
-    ctx.fillText(row[1], panelX + 228, rowY);
+    ctx.fillText(row[1], panelX + 214, rowY);
   });
 }
 
 export function drawLevelCompleteScreen(ctx, state) {
   drawScreenVeil(ctx, 0.58);
   const stats = state.lastStats;
-  const panelX = VIEW.width / 2 - 340;
-  const panelY = 96;
+  if (stats.isFinalLevel) {
+    drawRunSummaryScreen(ctx, state, stats);
+    return;
+  }
   const panelWidth = 680;
+  const panelX = (VIEW.playWidth - panelWidth) / 2;
+  const panelY = 96;
   const panelHeight = 528;
-  ctx.fillStyle = 'rgba(13, 16, 38, 0.94)';
-  ctx.fillRect(panelX, panelY, panelWidth, panelHeight);
-  ctx.strokeStyle = 'rgba(94, 234, 212, 0.7)';
-  ctx.lineWidth = 3;
-  ctx.strokeRect(panelX, panelY, panelWidth, panelHeight);
+  drawSummaryPanel(ctx, panelX, panelY, panelWidth, panelHeight);
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#5eead4';
   ctx.font = '700 20px system-ui, sans-serif';
   ctx.fillText(
-    stats.isFinalLevel ? 'THE LAST GATE OPENS' : 'LEVEL ' + (stats.levelIndex + 1) + ' OF ' + LEVEL_DEFINITIONS.length + ' COMPLETE',
-    VIEW.width / 2,
+    'LEVEL ' + (stats.levelIndex + 1) + ' OF ' + LEVEL_DEFINITIONS.length + ' COMPLETE',
+    VIEW.playWidth / 2,
     panelY + 44
   );
   ctx.fillStyle = '#ffd98a';
   ctx.font = '900 54px system-ui, sans-serif';
-  ctx.fillText(stats.isFinalLevel ? 'LANTERNDEEP CONQUERED' : stats.levelName, VIEW.width / 2, panelY + 98);
+  ctx.fillText(stats.levelName, VIEW.playWidth / 2, panelY + 98);
 
   const rows = [
     ['Time', formatRaceTime(stats.time)],
@@ -99,44 +102,132 @@ export function drawLevelCompleteScreen(ctx, state) {
     ['Chalk used', String(stats.chalkUsed)],
     ['Level score', String(stats.score)],
   ];
-  if (stats.isFinalLevel) {
-    rows.push(['Total time', formatRaceTime(state.totalTime)]);
-    rows.push(['Total score', String(state.totalScore)]);
-  }
-  rows.forEach((row, index) => {
-    const rowY = panelY + 168 + index * 42;
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#aeb8e8';
-    ctx.font = '700 23px system-ui, sans-serif';
-    ctx.fillText(row[0], panelX + 90, rowY);
-    ctx.textAlign = 'right';
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '800 27px ui-monospace, monospace';
-    ctx.fillText(row[1], panelX + panelWidth - 90, rowY);
-    if (index < rows.length - 1) {
-      ctx.strokeStyle = 'rgba(143, 155, 214, 0.28)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(panelX + 90, rowY + 21);
-      ctx.lineTo(panelX + panelWidth - 90, rowY + 21);
-      ctx.stroke();
-    }
-  });
+  drawStatRows(ctx, rows, panelX, panelY + 168, panelWidth);
 
   const button = {
-    id: stats.isFinalLevel ? 'play-again' : 'next-level',
-    x: VIEW.width / 2 - 180,
+    id: 'next-level',
+    x: VIEW.playWidth / 2 - 180,
     y: panelY + panelHeight - 92,
     width: 360,
     height: 62,
   };
   state.buttons = [button];
-  drawScreenButton(ctx, state, button, stats.isFinalLevel ? 'DESCEND AGAIN' : 'NEXT LEVEL →');
+  drawScreenButton(ctx, state, button, 'NEXT LEVEL →');
+  drawEnterHint(ctx, panelY + panelHeight - 14);
+}
+
+// Victory: the whole run on one screen — total time, total steps,
+// average oil kept across the six descents, total score, and a big
+// letter rank. Play Again (click or Enter) resets the run.
+function drawRunSummaryScreen(ctx, state, stats) {
+  const summary = buildRunSummary(state);
+  const panelWidth = 720;
+  const panelX = (VIEW.playWidth - panelWidth) / 2;
+  const panelY = 64;
+  const panelHeight = 592;
+  drawSummaryPanel(ctx, panelX, panelY, panelWidth, panelHeight);
 
   ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#5eead4';
+  ctx.font = '700 21px system-ui, sans-serif';
+  ctx.fillText('THE LAST GATE OPENS · RUN COMPLETE', VIEW.playWidth / 2, panelY + 42);
+  ctx.fillStyle = '#ffd98a';
+  ctx.font = '900 45px system-ui, sans-serif';
+  ctx.fillText('LANTERNDEEP CONQUERED', VIEW.playWidth / 2, panelY + 96);
+
+  drawRankBadge(ctx, summary.rank, VIEW.playWidth / 2, panelY + 196);
+
+  const rows = [
+    ['Total time', formatRaceTime(summary.totalTime)],
+    ['Total steps', String(summary.totalSteps)],
+    ['Average oil remaining', summary.averageOil + '%'],
+    ['Total score', String(summary.totalScore)],
+  ];
+  drawStatRows(ctx, rows, panelX, panelY + 292, panelWidth);
+
+  const button = {
+    id: 'play-again',
+    x: VIEW.playWidth / 2 - 180,
+    y: panelY + panelHeight - 94,
+    width: 360,
+    height: 62,
+  };
+  state.buttons = [button];
+  drawScreenButton(ctx, state, button, 'PLAY AGAIN');
+  drawEnterHint(ctx, panelY + panelHeight - 16);
+}
+
+function drawRankBadge(ctx, rank, centreX, centreY) {
+  const rankColors = { S: '#fbbf24', A: '#2dd4bf', B: '#38bdf8', C: '#a78bfa' };
+  const color = rankColors[rank] || '#fbbf24';
+  const glow = ctx.createRadialGradient(centreX, centreY, 0, centreX, centreY, 96);
+  glow.addColorStop(0, 'rgba(251, 191, 36, 0.30)');
+  glow.addColorStop(1, 'rgba(251, 191, 36, 0)');
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.fillStyle = glow;
+  ctx.fillRect(centreX - 96, centreY - 96, 192, 192);
+  ctx.restore();
+
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.arc(centreX, centreY, 58, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(centreX, centreY, 49, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = color;
+  ctx.font = '900 74px system-ui, sans-serif';
+  ctx.fillText(rank, centreX, centreY + 4);
+  ctx.fillStyle = '#aeb8e8';
+  ctx.font = '700 16px system-ui, sans-serif';
+  ctx.fillText('R U N   R A N K', centreX, centreY + 84);
+}
+
+function drawSummaryPanel(ctx, panelX, panelY, panelWidth, panelHeight) {
+  ctx.fillStyle = 'rgba(13, 16, 38, 0.94)';
+  ctx.fillRect(panelX, panelY, panelWidth, panelHeight);
+  ctx.strokeStyle = 'rgba(94, 234, 212, 0.7)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(panelX, panelY, panelWidth, panelHeight);
+}
+
+function drawStatRows(ctx, rows, panelX, firstRowY, panelWidth) {
+  rows.forEach((row, index) => {
+    const rowY = firstRowY + index * 46;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#aeb8e8';
+    ctx.font = '700 23px system-ui, sans-serif';
+    ctx.fillText(row[0], panelX + 90, rowY);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 28px ui-monospace, monospace';
+    ctx.fillText(row[1], panelX + panelWidth - 90, rowY);
+    if (index < rows.length - 1) {
+      ctx.strokeStyle = 'rgba(143, 155, 214, 0.28)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(panelX + 90, rowY + 23);
+      ctx.lineTo(panelX + panelWidth - 90, rowY + 23);
+      ctx.stroke();
+    }
+  });
+}
+
+function drawEnterHint(ctx, y) {
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
   ctx.fillStyle = '#aeb8e8';
   ctx.font = '600 17px system-ui, sans-serif';
-  ctx.fillText('or press ENTER', VIEW.width / 2, panelY + panelHeight - 14);
+  ctx.fillText('or press ENTER', VIEW.playWidth / 2, y);
 }
 
 export function drawPauseOverlay(ctx, state) {
@@ -145,10 +236,10 @@ export function drawPauseOverlay(ctx, state) {
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#ffd98a';
   ctx.font = '900 64px system-ui, sans-serif';
-  ctx.fillText('PAUSED', VIEW.width / 2, VIEW.height / 2 - 30);
+  ctx.fillText('PAUSED', VIEW.playWidth / 2, VIEW.height / 2 - 30);
   ctx.fillStyle = '#e6e9ff';
   ctx.font = '600 22px system-ui, sans-serif';
-  ctx.fillText('Press P to keep descending', VIEW.width / 2, VIEW.height / 2 + 30);
+  ctx.fillText('Press P to keep descending', VIEW.playWidth / 2, VIEW.height / 2 + 30);
   state.buttons = [];
 }
 

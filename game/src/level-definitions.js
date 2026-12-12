@@ -1,5 +1,55 @@
 // The six descents of Lanterndeep. Each level grows the maze, shrinks
 // the lantern light, burns oil faster, and adds wisps and locked doors.
+//
+// Three biomes, two levels each. Every palette keeps the same value
+// structure so the maze reads like a blueprint at thumbnail size:
+// a bright wall top, a mid-dark wall front, and a near-black floor
+// (wall-top vs floor luminance gap well over 40% in all three).
+export const BIOME_PALETTES = [
+  {
+    // Levels 1-2: slate stone, amber lantern, teal gate.
+    wallTop: '#7C8EA3',
+    wallFront: '#334155',
+    floor: '#121824',
+    accent: '#F59E0B',
+    gate: '#2DD4BF',
+    lantern: '#F59E0B',
+    wallTopRgb: '124, 142, 163',
+    accentRgb: '245, 158, 11',
+    lanternRgb: '245, 158, 11',
+    gateRgb: '45, 212, 191',
+  },
+  {
+    // Levels 3-4: sunken teal stone, cyan accents, gold lantern.
+    wallTop: '#4FB3A2',
+    wallFront: '#1B4D4B',
+    floor: '#0B2226',
+    accent: '#38BDF8',
+    gate: '#2DD4BF',
+    lantern: '#FBBF24',
+    wallTopRgb: '79, 179, 162',
+    accentRgb: '56, 189, 248',
+    lanternRgb: '251, 191, 36',
+    gateRgb: '45, 212, 191',
+  },
+  {
+    // Levels 5-6: violet deep, magenta accents, bright gold lantern.
+    wallTop: '#A27DE0',
+    wallFront: '#432874',
+    floor: '#130B24',
+    accent: '#E879F9',
+    gate: '#2DD4BF',
+    lantern: '#FACC15',
+    wallTopRgb: '162, 125, 224',
+    accentRgb: '232, 121, 249',
+    lanternRgb: '250, 204, 21',
+    gateRgb: '45, 212, 191',
+  },
+];
+
+export function biomePaletteForLevel(levelIndex) {
+  return BIOME_PALETTES[Math.min(BIOME_PALETTES.length - 1, Math.floor(levelIndex / 2))];
+}
 export const LEVEL_DEFINITIONS = [
   {
     name: 'The Shallow Steps',

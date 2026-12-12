@@ -104,6 +104,9 @@ function handleClicks(state, input, sound) {
 function beginNewDescent(state, sound) {
   state.totalScore = 0;
   state.totalTime = 0;
+  state.totalSteps = 0;
+  state.oilRemainingSum = 0;
+  state.levelsFinished = 0;
   startLevel(state, 0);
   state.mode = 'playing';
   sound.playCompassPulse();
@@ -153,6 +156,9 @@ function finishCurrentLevel(state, sound) {
     state.statsCounted = true;
     state.totalScore += state.lastStats.score;
     state.totalTime += state.lastStats.time;
+    state.totalSteps += state.lastStats.steps;
+    state.oilRemainingSum += state.lastStats.oilLeft;
+    state.levelsFinished += 1;
   }
   state.mode = 'complete';
   sound.playFinishFanfare();

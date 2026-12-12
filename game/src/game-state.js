@@ -40,6 +40,9 @@ export function createGameState() {
     mouseY: 0,
     totalScore: 0,
     totalTime: 0,
+    totalSteps: 0,
+    oilRemainingSum: 0,
+    levelsFinished: 0,
     lastStats: null,
     statsCounted: false,
     reachedExit: false,
@@ -229,4 +232,23 @@ export function formatRaceTime(totalSeconds) {
   const secondsText = seconds < 10 ? '0' + seconds.toFixed(1) : seconds.toFixed(1);
   const minutesText = minutes < 10 ? '0' + minutes : String(minutes);
   return minutesText + ':' + secondsText;
+}
+
+// Run summary for the victory screen: totals across all six descents
+// and a letter rank. The rank blends average oil kept, pace, and
+// economy of steps, so a fast, thrifty, lantern-rich run earns the S.
+export function buildRunSummary(state) {
+  const levels = Math.max(1, state.levelsFinished);
+  const averageOil = state.oilRemainingSum / levels;
+  const pacePoints = Math.max(0, 90 - state.totalTime / 15);
+  const economyPoints = Math.max(0, 70 - state.totalSteps / 80);
+  const rankPoints = averageOil + pacePoints + economyPoints;
+  const rank = rankPoints >= 125 ? 'S' : rankPoints >= 95 ? 'A' : rankPoints >= 65 ? 'B' : 'C';
+  return {
+    totalTime: state.totalTime,
+    totalSteps: state.totalSteps,
+    averageOil: Math.round(averageOil),
+    totalScore: state.totalScore,
+    rank,
+  };
 }

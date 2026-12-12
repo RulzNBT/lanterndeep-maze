@@ -2,7 +2,7 @@
 // key / chalk / compass counts, all drawn big enough to read when
 // the frame is shrunk to a thumbnail.
 import { VIEW, formatRaceTime } from './game-state.js';
-import { LEVEL_DEFINITIONS } from './level-definitions.js';
+import { LEVEL_DEFINITIONS, biomePaletteForLevel } from './level-definitions.js';
 
 export function drawHeadsUpDisplay(ctx, state) {
   const panelX = VIEW.panelX;
@@ -11,7 +11,8 @@ export function drawHeadsUpDisplay(ctx, state) {
   panelGradient.addColorStop(1, '#101327');
   ctx.fillStyle = panelGradient;
   ctx.fillRect(panelX, 0, VIEW.panelWidth, VIEW.height);
-  ctx.fillStyle = 'rgba(255, 190, 92, 0.55)';
+  const palette = biomePaletteForLevel(state.levelIndex);
+  ctx.fillStyle = 'rgba(' + palette.accentRgb + ', 0.65)';
   ctx.fillRect(panelX, 0, 3, VIEW.height);
 
   const centreX = panelX + VIEW.panelWidth / 2;

@@ -3,6 +3,7 @@
 // the hooded lantern-bearer, particles, then darkness, beacon, and
 // the side panel on top.
 import { VIEW, computeCamera } from './game-state.js';
+import { biomePaletteForLevel } from './level-definitions.js';
 import { hashTileCoordinates } from './seeded-random.js';
 import {
   drawCompassPulse,
@@ -15,6 +16,7 @@ import { drawHeadsUpDisplay } from './hud.js';
 
 export function renderGameFrame(ctx, state) {
   const camera = computeCamera(state);
+  const palette = biomePaletteForLevel(state.levelIndex);
   ctx.fillStyle = '#070912';
   ctx.fillRect(0, 0, VIEW.width, VIEW.height);
 
@@ -22,7 +24,7 @@ export function renderGameFrame(ctx, state) {
   ctx.beginPath();
   ctx.rect(0, 0, VIEW.playWidth, VIEW.height);
   ctx.clip();
-  ctx.fillStyle = '#11142e';
+  ctx.fillStyle = palette.floor;
   ctx.fillRect(0, 0, VIEW.playWidth, VIEW.height);
 
   drawMazeTiles(ctx, state, camera);
@@ -60,6 +62,7 @@ function tileScreenPosition(camera, tileX, tileY) {
 
 function drawMazeTiles(ctx, state, camera) {
   const maze = state.maze;
+  const palette = biomePaletteForLevel(state.levelIndex);
   const size = VIEW.tileSize;
   const minX = Math.max(0, Math.floor(camera.x / size));
   const maxX = Math.min(maze.width - 1, Math.ceil((camera.x + VIEW.playWidth) / size));
@@ -70,81 +73,98 @@ function drawMazeTiles(ctx, state, camera) {
     for (let x = minX; x <= maxX; x++) {
       const pos = tileScreenPosition(camera, x, y);
       if (maze.tiles[y][x] === 1) {
-        drawStoneWallTile(ctx, maze, x, y, pos.x, pos.y, size);
+        drawStoneWallTile(ctx, maze, palette, x, y, pos.x, pos.y, size);
       } else {
-        drawStoneFloorTile(ctx, x, y, pos.x, pos.y, size);
+        drawStoneFloorTile(ctx, palette, x, y, pos.x, pos.y, size);
       }
     }
   }
 }
 
-function drawStoneFloorTile(ctx, tileX, tileY, x, y, size) {  const variation = hashTileCoordinates(tileX, tileY, 3);
-  const lightness = 25 + Math.floor(variation * 7);
-  ctx.fillStyle = 'hsl(232, 34%, ' + lightness + '%)';
+// Corridor floor stays near-black and quiet: flat biome floor colour,
+// a whisper of per-tile variation, and grid/crack detail thinned by
+// roughly a third so the bright wall tops carry the maze structure
+// when the frame is shrunk to a contact sheet.
+function drawStoneFloorTile(ctx, palette, tileX, tileY, x, y, size) {
+  const variation = hashTileCoordinates(tileX, tileY, 3);
+  ctx.fillStyle = palette.floor;
   ctx.fillRect(x, y, size, size);
-  ctx.strokeStyle = 'rgba(120, 134, 205, 0.28)';
+  if (variation > 0.5) {
+    ctx.fillStyle = 'rgba(' + palette.wallTopRgb + ', 0.05)';
+    ctx.fillRect(x, y, size, size);
+  }
+  ctx.strokeStyle = 'rgba(' + palette.wallTopRgb + ', 0.17)';
   ctx.lineWidth = 1;
   ctx.strokeRect(x + 0.5, y + 0.5, size - 1, size - 1);
 
-  // Deterministic speckles and the odd hairline crack.
-  ctx.fillStyle = 'rgba(190, 202, 250, 0.34)';
-  for (let i = 0; i < 4; i++) {
-    const sx = x + 6 + hashTileCoordinates(tileX, tileY, 10 + i) * (size - 12);
-    const sy = y + 6 + hashTileCoordinates(tileX, tileY, 20 + i) * (size - 12);
-    ctx.fillRect(sx, sy, 2.4, 2.4);
+  // Two faint speckles and the odd hairline crack, both subdued.
+  ctx.fillStyle = 'rgba(' + palette.wallTopRgb + ', 0.20)';
+  for (let i = 0; i < 2; i++) {
+    const sx = x + 8 + hashTileCoordinates(tileX, tileY, 10 + i) * (size - 16);
+    const sy = y + 8 + hashTileCoordinates(tileX, tileY, 20 + i) * (size - 16);
+    ctx.fillRect(sx, sy, 2.2, 2.2);
   }
-  if (variation > 0.72) {
-    ctx.strokeStyle = 'rgba(6, 8, 20, 0.55)';
-    ctx.lineWidth = 1.6;
+  if (variation > 0.78) {
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.36)';
+    ctx.lineWidth = 1.1;
     ctx.beginPath();
     const startX = x + 10 + variation * 24;
-    ctx.moveTo(startX, y + 8);
-    ctx.lineTo(startX + 12, y + 26);
-    ctx.lineTo(startX + 4, y + 44);
-    ctx.lineTo(startX + 16, y + size - 8);
+    ctx.moveTo(startX, y + 10);
+    ctx.lineTo(startX + 10, y + 28);
+    ctx.lineTo(startX + 4, y + size - 12);
     ctx.stroke();
   }
 }
 
-function drawStoneWallTile(ctx, maze, tileX, tileY, x, y, size) {
+// A wall tile is a raised block: bright top face over a darker front
+// face. The top face is the lightest large surface in the frame and
+// the floor the darkest, so corridors trace themselves in negative
+// space even at thumbnail size, in every biome.
+function drawStoneWallTile(ctx, maze, palette, tileX, tileY, x, y, size) {
   const variation = hashTileCoordinates(tileX, tileY, 7);
-  ctx.fillStyle = '#2c3266';
+  const frontHeight = 15;
+
+  // Front face fills the tile; the top face sits inset above it.
+  ctx.fillStyle = palette.wallFront;
   ctx.fillRect(x, y, size, size);
 
   const inset = 3;
-  const blockLightness = 40 + Math.floor(variation * 8);
-  ctx.fillStyle = 'hsl(233, 42%, ' + blockLightness + '%)';
-  ctx.fillRect(x + inset, y + inset, size - inset * 2, size - inset * 2);
+  ctx.fillStyle = palette.wallTop;
+  ctx.fillRect(x + inset, y + inset, size - inset * 2, size - frontHeight - inset);
+  // Slight per-block value shift keeps big wall masses from banding.
+  if (variation > 0.55) {
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.07)';
+    ctx.fillRect(x + inset, y + inset, size - inset * 2, size - frontHeight - inset);
+  } else if (variation < 0.3) {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.08)';
+    ctx.fillRect(x + inset, y + inset, size - inset * 2, size - frontHeight - inset);
+  }
 
-  // Bevel: bright top and left edges, deep shadow at the base, so
-  // walls read as raised stone against the darker floor at a glance.
-  ctx.fillStyle = 'rgba(205, 216, 255, 0.65)';
-  ctx.fillRect(x + inset, y + inset, size - inset * 2, 5);
-  ctx.fillStyle = 'rgba(170, 186, 250, 0.42)';
-  ctx.fillRect(x + inset, y + inset, 4, size - inset * 2);
-  ctx.fillStyle = 'rgba(4, 6, 18, 0.55)';
-  ctx.fillRect(x + inset, y + size - inset - 6, size - inset * 2, 6);
-  ctx.fillStyle = 'rgba(4, 6, 18, 0.35)';
-  ctx.fillRect(x + size - inset - 5, y + inset, 5, size - inset * 2);
+  // Bevel: lit top/left rim, shadowed right rim and the seam where
+  // the top face drops to the front face.
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.42)';
+  ctx.fillRect(x + inset, y + inset, size - inset * 2, 4);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.20)';
+  ctx.fillRect(x + inset, y + inset, 4, size - frontHeight - inset);
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+  ctx.fillRect(x + size - inset - 4, y + inset, 4, size - frontHeight - inset);
+  ctx.fillRect(x + inset, y + size - frontHeight - 3, size - inset * 2, 3);
 
-  // Brick seams, offset per tile.
-  ctx.strokeStyle = 'rgba(8, 10, 26, 0.5)';
-  ctx.lineWidth = 2;
-  const seamY = y + size * (0.36 + variation * 0.28);
-  ctx.beginPath();
-  ctx.moveTo(x + inset, seamY);
-  ctx.lineTo(x + size - inset, seamY);
+  // One offset brick seam on the front face only.
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.34)';
+  ctx.lineWidth = 1.6;
   const seamX = x + size * (0.3 + hashTileCoordinates(tileX, tileY, 9) * 0.4);
-  ctx.moveTo(seamX, y + inset);
-  ctx.lineTo(seamX, seamY);
-  ctx.moveTo(seamX + 18 > x + size - inset ? seamX - 18 : seamX + 18, seamY);
-  ctx.lineTo(seamX + 18 > x + size - inset ? seamX - 18 : seamX + 18, y + size - inset);
+  ctx.beginPath();
+  ctx.moveTo(seamX, y + size - frontHeight);
+  ctx.lineTo(seamX, y + size - 2);
   ctx.stroke();
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.30)';
+  ctx.fillRect(x, y + size - 3, size, 3);
 
   // A lit lip where the wall meets open floor below.
   if (tileY + 1 < maze.height && maze.tiles[tileY + 1][tileX] === 0) {
-    ctx.fillStyle = 'rgba(215, 226, 255, 0.38)';
-    ctx.fillRect(x, y + size - 3, size, 3);
+    ctx.fillStyle = 'rgba(' + palette.wallTopRgb + ', 0.55)';
+    ctx.fillRect(x, y + size - 2, size, 2);
   }
 }
 
@@ -153,6 +173,7 @@ function drawStoneWallTile(ctx, maze, tileX, tileY, x, y, size) {
 // landmarks across the whole frame, not only inside the lantern pool.
 function drawWallTorches(ctx, state, camera) {
   const maze = state.maze;
+  const palette = biomePaletteForLevel(state.levelIndex);
   const size = VIEW.tileSize;
   const minX = Math.max(0, Math.floor(camera.x / size));
   const maxX = Math.min(maze.width - 1, Math.ceil((camera.x + VIEW.playWidth) / size));
@@ -170,9 +191,9 @@ function drawWallTorches(ctx, state, camera) {
       const flicker = 1 + Math.sin(state.now * 11 + x * 3.1 + y * 1.7) * 0.12;
       ctx.globalCompositeOperation = 'lighter';
       const glow = ctx.createRadialGradient(cx, cy - 8, 0, cx, cy - 8, 92 * flicker);
-      glow.addColorStop(0, 'rgba(255, 176, 84, 0.40)');
-      glow.addColorStop(0.5, 'rgba(255, 140, 50, 0.16)');
-      glow.addColorStop(1, 'rgba(255, 120, 40, 0)');
+      glow.addColorStop(0, 'rgba(' + palette.accentRgb + ', 0.40)');
+      glow.addColorStop(0.5, 'rgba(' + palette.accentRgb + ', 0.16)');
+      glow.addColorStop(1, 'rgba(' + palette.accentRgb + ', 0)');
       ctx.fillStyle = glow;
       ctx.fillRect(cx - 96, cy - 104, 192, 192);
       ctx.globalCompositeOperation = 'source-over';
@@ -180,7 +201,7 @@ function drawWallTorches(ctx, state, camera) {
       ctx.fillRect(cx - 3, cy, 6, 12);
       ctx.fillStyle = '#8a5a2b';
       ctx.fillRect(cx - 6, cy - 4, 12, 6);
-      ctx.fillStyle = '#ffb054';
+      ctx.fillStyle = palette.accent;
       ctx.beginPath();
       ctx.moveTo(cx, cy - 24 * flicker);
       ctx.quadraticCurveTo(cx + 8, cy - 10, cx + 5, cy - 3);
@@ -219,6 +240,7 @@ function drawChalkMarks(ctx, state, camera) {
 }
 
 function drawExitGate(ctx, state, camera) {
+  const palette = biomePaletteForLevel(state.levelIndex);
   const exit = state.maze.exit;
   const pos = tileScreenPosition(camera, exit.x, exit.y);
   const size = VIEW.tileSize;
@@ -227,14 +249,24 @@ function drawExitGate(ctx, state, camera) {
 
   // Glowing teal doorway with an arched top.
   const doorGradient = ctx.createLinearGradient(0, pos.y, 0, pos.y + size);
-  doorGradient.addColorStop(0, 'rgba(153, 246, 228,' + (0.95 * pulse).toFixed(2) + ')');
-  doorGradient.addColorStop(1, 'rgba(13, 148, 136, 0.95)');
+  doorGradient.addColorStop(0, 'rgba(' + palette.gateRgb + ',' + (0.95 * pulse).toFixed(2) + ')');
+  doorGradient.addColorStop(1, 'rgba(' + palette.gateRgb + ', 0.72)');
   ctx.fillStyle = doorGradient;
   ctx.beginPath();
   ctx.moveTo(pos.x + 10, pos.y + size);
   ctx.lineTo(pos.x + 10, pos.y + 24);
   ctx.arc(centreX, pos.y + 24, size / 2 - 10, Math.PI, 0);
   ctx.lineTo(pos.x + size - 10, pos.y + size);
+  ctx.closePath();
+  ctx.fill();
+
+  // Bright inner arch so the gate pops against every biome floor.
+  ctx.fillStyle = 'rgba(204, 251, 241,' + (0.5 * pulse).toFixed(2) + ')';
+  ctx.beginPath();
+  ctx.moveTo(pos.x + 19, pos.y + size);
+  ctx.lineTo(pos.x + 19, pos.y + 28);
+  ctx.arc(centreX, pos.y + 28, size / 2 - 19, Math.PI, 0);
+  ctx.lineTo(pos.x + size - 19, pos.y + size);
   ctx.closePath();
   ctx.fill();
 
@@ -259,7 +291,7 @@ function drawExitGate(ctx, state, camera) {
   ctx.stroke();
 
   // Rising teal sparks, positioned deterministically from time.
-  ctx.fillStyle = 'rgba(153, 246, 228, 0.9)';
+  ctx.fillStyle = 'rgba(' + palette.gateRgb + ', 0.9)';
   for (let i = 0; i < 7; i++) {
     const cycle = (state.now * 0.55 + i / 7) % 1;
     const sparkX = centreX + Math.sin(i * 2.4 + state.now * 2) * 17;
@@ -410,9 +442,12 @@ function drawWisps(ctx, state, camera) {
 
     // Teardrop body with a trailing tail.
     ctx.fillStyle = 'rgba(167, 139, 250, 0.92)';
+    ctx.strokeStyle = 'rgba(30, 10, 60, 0.55)';
+    ctx.lineWidth = 2.5;
     ctx.beginPath();
     ctx.arc(centreX, centreY - 4, 17 * pulse, 0, Math.PI * 2);
     ctx.fill();
+    ctx.stroke();
     ctx.beginPath();
     ctx.moveTo(centreX - 12, centreY + 6);
     ctx.quadraticCurveTo(centreX, centreY + 34 + Math.sin(wisp.phase * 2.3) * 6, centreX + 12, centreY + 6);
@@ -435,6 +470,7 @@ function drawWisps(ctx, state, camera) {
 }
 
 function drawPlayer(ctx, state, camera) {
+  const palette = biomePaletteForLevel(state.levelIndex);
   const player = state.player;
   const centreX = player.x * VIEW.tileSize - camera.x;
   const bob = player.moving ? Math.abs(Math.sin(player.stepPhase)) * 4 : Math.sin(state.now * 2) * 1.2;
@@ -490,9 +526,9 @@ function drawPlayer(ctx, state, camera) {
 
   const flame = state.oil > 0 ? 1 : 0.35;
   const lanternGlow = ctx.createRadialGradient(lanternX, lanternY, 0, lanternX, lanternY, 44 * flame);
-  lanternGlow.addColorStop(0, 'rgba(255, 224, 150, 0.95)');
-  lanternGlow.addColorStop(0.4, 'rgba(255, 170, 60, 0.45)');
-  lanternGlow.addColorStop(1, 'rgba(255, 140, 40, 0)');
+  lanternGlow.addColorStop(0, 'rgba(' + palette.lanternRgb + ', 0.95)');
+  lanternGlow.addColorStop(0.4, 'rgba(' + palette.lanternRgb + ', 0.45)');
+  lanternGlow.addColorStop(1, 'rgba(' + palette.lanternRgb + ', 0)');
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
   ctx.fillStyle = lanternGlow;
@@ -502,7 +538,7 @@ function drawPlayer(ctx, state, camera) {
   ctx.strokeStyle = '#2b1c0c';
   ctx.lineWidth = 3;
   ctx.strokeRect(lanternX - 9, lanternY - 13, 18, 26);
-  ctx.fillStyle = state.oil > 0 ? '#ffcf6e' : '#8a6a3b';
+  ctx.fillStyle = state.oil > 0 ? palette.lantern : '#8a6a3b';
   ctx.fillRect(lanternX - 6, lanternY - 9, 12, 18);
   ctx.fillStyle = '#fff3c4';
   ctx.beginPath();

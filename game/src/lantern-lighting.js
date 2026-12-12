@@ -3,6 +3,7 @@
 // teal exit beacon whose pillar stays faintly visible through the
 // dark so the goal is always findable.
 import { VIEW, lightRadiusPixels } from './game-state.js';
+import { biomePaletteForLevel } from './level-definitions.js';
 
 export function flickeringLightRadius(state) {
   const flicker = 1 + Math.sin(state.now * 9.3) * 0.018 + Math.sin(state.now * 23.7) * 0.012;
@@ -10,13 +11,14 @@ export function flickeringLightRadius(state) {
 }
 
 export function drawWarmLanternGlow(ctx, state) {
+  const palette = biomePaletteForLevel(state.levelIndex);
   const radius = flickeringLightRadius(state);
   const playerX = state.player.x * VIEW.tileSize - state.camera.x;
   const playerY = state.player.y * VIEW.tileSize - state.camera.y;
   const gradient = ctx.createRadialGradient(playerX, playerY, 0, playerX, playerY, radius * 1.25);
-  gradient.addColorStop(0, 'rgba(255, 190, 92, 0.34)');
-  gradient.addColorStop(0.45, 'rgba(255, 150, 55, 0.16)');
-  gradient.addColorStop(1, 'rgba(255, 130, 40, 0)');
+  gradient.addColorStop(0, 'rgba(' + palette.lanternRgb + ', 0.34)');
+  gradient.addColorStop(0.45, 'rgba(' + palette.lanternRgb + ', 0.16)');
+  gradient.addColorStop(1, 'rgba(' + palette.lanternRgb + ', 0)');
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
   ctx.fillStyle = gradient;
@@ -98,39 +100,117 @@ export function drawExitBeacon(ctx, state) {
   }
 }
 
-// A brief burning line from the player toward the gate when a compass
-// pulse is spent.
+// Compass pulse: a real arc of light thrown from the lantern to the
+// teal gate. A quadratic curve bows over the walls between player and
+// gate (clamped to a long throw with an arrowhead when the gate is
+// off-screen), drawn in three passes — wide halo, teal body, white
+// core — with motes streaming along it toward the gate and rings
+// blooming at both ends. Fades in fast, holds, then burns out.
 export function drawCompassPulse(ctx, state) {
   if (state.now >= state.compassPulseUntil) return;
+  const palette = biomePaletteForLevel(state.levelIndex);
   const remaining = state.compassPulseUntil - state.now;
-  const alpha = Math.min(1, remaining / 0.8);
+  const elapsed = 2.6 - remaining;
+  const fadeIn = Math.min(1, elapsed / 0.18);
+  const fadeOut = Math.min(1, remaining / 0.7);
+  const alpha = Math.min(fadeIn, fadeOut);
+
   const playerX = state.player.x * VIEW.tileSize - state.camera.x;
   const playerY = state.player.y * VIEW.tileSize - state.camera.y;
   const exit = state.maze.exit;
-  const exitX = (exit.x + 0.5) * VIEW.tileSize - state.camera.x;
-  const exitY = (exit.y + 0.5) * VIEW.tileSize - state.camera.y;
-  const angle = Math.atan2(exitY - playerY, exitX - playerX);
+  const gateX = (exit.x + 0.5) * VIEW.tileSize - state.camera.x;
+  const gateY = (exit.y + 0.5) * VIEW.tileSize - state.camera.y;
+  const dx = gateX - playerX;
+  const dy = gateY - playerY;
+  const gateDistance = Math.hypot(dx, dy) || 1;
+  const gateOnScreen =
+    gateX > 30 && gateX < VIEW.playWidth - 30 && gateY > 30 && gateY < VIEW.height - 30;
+  // The arc lands on the gate when it is visible; otherwise it throws
+  // 540px toward it and ends in an arrowhead.
+  const throwLength = gateOnScreen ? gateDistance : Math.min(gateDistance, 540);
+  const endX = playerX + (dx / gateDistance) * throwLength;
+  const endY = playerY + (dy / gateDistance) * throwLength;
+  // Control point bowed perpendicular to the throw, arcing upward.
+  const bow = Math.min(190, throwLength * 0.30);
+  const perpX = -dy / gateDistance;
+  const perpY = dx / gateDistance;
+  const bowSign = perpY < 0 ? 1 : -1;
+  const ctrlX = (playerX + endX) / 2 + perpX * bow * bowSign;
+  const ctrlY = (playerY + endY) / 2 + perpY * bow * bowSign - bow * 0.35;
+
+  const pointAt = (t) => {
+    const u = 1 - t;
+    return {
+      x: u * u * playerX + 2 * u * t * ctrlX + t * t * endX,
+      y: u * u * playerY + 2 * u * t * ctrlY + t * t * endY,
+    };
+  };
 
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
-  ctx.strokeStyle = 'rgba(45, 212, 191,' + (0.75 * alpha).toFixed(3) + ')';
-  ctx.lineWidth = 5;
-  ctx.setLineDash([16, 12]);
-  ctx.lineDashOffset = -state.now * 90;
+  ctx.lineCap = 'round';
+
+  // Halo, body, core.
+  const passes = [
+    { width: 17, color: 'rgba(' + palette.gateRgb + ',' + (0.20 * alpha).toFixed(3) + ')' },
+    { width: 7.5, color: 'rgba(' + palette.gateRgb + ',' + (0.72 * alpha).toFixed(3) + ')' },
+    { width: 2.8, color: 'rgba(236, 253, 245,' + (0.95 * alpha).toFixed(3) + ')' },
+  ];
+  for (const pass of passes) {
+    ctx.strokeStyle = pass.color;
+    ctx.lineWidth = pass.width;
+    ctx.beginPath();
+    ctx.moveTo(playerX, playerY);
+    ctx.quadraticCurveTo(ctrlX, ctrlY, endX, endY);
+    ctx.stroke();
+  }
+
+  // Motes streaming along the arc toward the gate.
+  for (let i = 0; i < 9; i++) {
+    const t = (state.now * 0.55 + i / 9) % 1;
+    const point = pointAt(t);
+    const moteAlpha = Math.sin(t * Math.PI) * alpha;
+    ctx.fillStyle = 'rgba(153, 246, 228,' + (0.9 * moteAlpha).toFixed(3) + ')';
+    ctx.beginPath();
+    ctx.arc(point.x, point.y, 3.4 + Math.sin(t * Math.PI) * 2.6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Blooming ring at the lantern where the pulse was spent.
+  const ringT = Math.min(1, elapsed / 0.9);
+  ctx.strokeStyle = 'rgba(' + palette.gateRgb + ',' + (0.65 * alpha * (1 - ringT * 0.6)).toFixed(3) + ')';
+  ctx.lineWidth = 4;
   ctx.beginPath();
-  ctx.moveTo(playerX, playerY);
-  ctx.lineTo(playerX + Math.cos(angle) * 300, playerY + Math.sin(angle) * 300);
+  ctx.arc(playerX, playerY, 26 + ringT * 54, 0, Math.PI * 2);
   ctx.stroke();
-  ctx.setLineDash([]);
-  ctx.translate(playerX + Math.cos(angle) * 322, playerY + Math.sin(angle) * 322);
-  ctx.rotate(angle);
-  ctx.fillStyle = 'rgba(94, 234, 212,' + alpha.toFixed(3) + ')';
-  ctx.beginPath();
-  ctx.moveTo(26, 0);
-  ctx.lineTo(-12, -16);
-  ctx.lineTo(-5, 0);
-  ctx.lineTo(-12, 16);
-  ctx.closePath();
-  ctx.fill();
+
+  if (gateOnScreen) {
+    // Ring + glow crown on the gate itself.
+    const crown = 34 + Math.sin(state.now * 7) * 5;
+    ctx.strokeStyle = 'rgba(153, 246, 228,' + (0.9 * alpha).toFixed(3) + ')';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(gateX, gateY, crown, 0, Math.PI * 2);
+    ctx.stroke();
+    const glow = ctx.createRadialGradient(gateX, gateY, 0, gateX, gateY, 96);
+    glow.addColorStop(0, 'rgba(' + palette.gateRgb + ',' + (0.5 * alpha).toFixed(3) + ')');
+    glow.addColorStop(1, 'rgba(' + palette.gateRgb + ', 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(gateX - 96, gateY - 96, 192, 192);
+  } else {
+    // Arrowhead at the end of the throw, aligned to the curve tangent.
+    const nearEnd = pointAt(0.96);
+    const tangent = Math.atan2(endY - nearEnd.y, endX - nearEnd.x);
+    ctx.translate(endX, endY);
+    ctx.rotate(tangent);
+    ctx.fillStyle = 'rgba(94, 234, 212,' + alpha.toFixed(3) + ')';
+    ctx.beginPath();
+    ctx.moveTo(30, 0);
+    ctx.lineTo(-14, -18);
+    ctx.lineTo(-6, 0);
+    ctx.lineTo(-14, 18);
+    ctx.closePath();
+    ctx.fill();
+  }
   ctx.restore();
 }

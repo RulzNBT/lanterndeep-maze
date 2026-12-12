@@ -12,10 +12,12 @@ export function applySceneFromUrl(state) {
   const scene = params.get('scene');
   if (scene === 'cover') {
     stageCoverScene(state);
-  } else if (scene === 'hard') {
-    stageHardScene(state);
-  } else if (scene === 'finish') {
-    stageFinishScene(state);
+  } else if (scene === 'biome2') {
+    stageBiomeTwoScene(state);
+  } else if (scene === 'biome3') {
+    stageBiomeThreeScene(state);
+  } else if (scene === 'victory') {
+    stageVictoryScene(state);
   } else {
     stageTitleBackdrop(state);
   }
@@ -100,111 +102,168 @@ function stageTitleBackdrop(state) {
   state.mode = 'title';
 }
 
-// Cover: level 3 mid-run, gate beacon in frame, map about half
-// inked, a wisp drifting the corridor ahead.
+// Hold a wisp on its staged tile: a patrol path of repeated nodes
+// keeps it drifting in place for the capture instead of wandering
+// off-frame before the shutter.
+function holdWispAt(state, tileX, tileY) {
+  if (state.wisps.length === 0) return;
+  const wisp = state.wisps[0];
+  wisp.x = tileX + 0.5;
+  wisp.y = tileY + 0.5;
+  wisp.path = [];
+  for (let i = 0; i < 900; i++) wisp.path.push({ x: tileX, y: tileY });
+  wisp.pathIndex = 1;
+  wisp.retargetTimer = 60;
+}
+
+// Cover: level 1, whose whole 15x11 maze fits the viewport, so the
+// frame is the full blueprint — branching corridors, the player dead
+// centre, a live compass arc bowed from lantern to teal gate, key,
+// barred door, oil bottles, chalk X marks, and a wisp, all at once.
 function stageCoverScene(state) {
-  startLevel(state, 2);
+  startLevel(state, 0);
   const path = solutionPath(state);
-  const playerIndex = Math.max(0, path.length - 7);
+  const playerTile = { x: 7, y: 4 };
+  const playerIndex = path.findIndex((tile) => tile.x === playerTile.x && tile.y === playerTile.y);
   teleportToPathTile(state, path, playerIndex);
   state.player.facing = 1;
-  // Single-tile route ink plus sparse side branches, topped up to
-  // 34%: the previous radius-1 route ink at 45% branch chance could
-  // already exceed the top-up target on its own (top-up only adds,
-  // never removes), and staging at 55% rendered as 84% explored
-  // once the playing loop inked the lantern disk around the player
-  // (+29 points, not the ~5 expected). Keeping the route ink thin
-  // lets the 34% top-up actually set the staged total, so the
-  // playing loop's inking lands the rendered map near 60-63%.
-  inkExploredAlongPath(state, path, playerIndex, 0, 4242, 0.15);
-  topUpExploredBranches(state, path, playerIndex, 0.34, 5150);
+  inkExploredAlongPath(state, path, playerIndex, 1, 4242, 0.3);
+  topUpExploredBranches(state, path, playerIndex, 0.52, 5150);
 
-  state.timer = 107.4;
-  state.steps = 486;
-  state.oil = 60;
+  state.timer = 52.6;
+  state.steps = 188;
+  state.oil = 74;
+  state.keysHeld = 0;
+  state.chalkLeft = Math.max(0, state.level.chalk - 3);
+  state.chalkUsed = 3;
+  state.compassLeft = Math.max(0, state.level.compass - 1);
+  // The compass pulse is live: its arc is a real game effect, caught
+  // mid-burn between the lantern and the gate.
+  state.compassPulseUntil = state.now + 2.0;
+
+  state.chalkMarks.add(tileKey(3, 1));
+  state.chalkMarks.add(tileKey(5, 4));
+  state.chalkMarks.add(tileKey(11, 7));
+
+  holdWispAt(state, 11, 5);
+  state.stingCooldownUntil = state.now + 30;
+  state.mode = 'playing';
+}
+
+// Biome 2 (level 3, sunken teal): the moment a brass key turns and
+// the barred gate grinds upward, wisp waiting on the far side.
+function stageBiomeTwoScene(state) {
+  startLevel(state, 2);
+  const path = solutionPath(state);
+  const doorTiles = new Set(state.maze.doors.map((door) => tileKey(door.x, door.y)));
+  let doorIndex = path.findIndex((tile) => doorTiles.has(tileKey(tile.x, tile.y)));
+  if (doorIndex < 6) doorIndex = Math.min(path.length - 4, 14);
+  const doorTile = path[doorIndex];
+  const playerIndex = Math.max(0, doorIndex - 2);
+  teleportToPathTile(state, path, playerIndex);
+  const ahead = path[Math.min(path.length - 1, doorIndex + 1)];
+  state.player.facing = ahead.x >= state.player.x ? 1 : -1;
+  inkExploredAlongPath(state, path, playerIndex, 1, 9001, 0.3);
+  topUpExploredBranches(state, path, playerIndex, 0.42, 6161);
+
+  state.timer = 143.7;
+  state.steps = 512;
+  state.oil = 57;
+  state.keysHeld = 0;
+  state.chalkLeft = Math.max(0, state.level.chalk - 2);
+  state.chalkUsed = 2;
+  state.compassLeft = Math.max(0, state.level.compass - 1);
+  if (state.maze.keys.length > 0) state.maze.keys[0].taken = true;
+
+  // The gate is caught mid-grind, bars half raised.
+  const door = state.maze.doors.find((d) => d.x === doorTile.x && d.y === doorTile.y);
+  if (door) {
+    door.open = true;
+    door.openAmount = 0;
+  }
+
+  const chalkA = path[Math.max(0, playerIndex - 5)];
+  const chalkB = path[Math.max(0, playerIndex - 2)];
+  state.chalkMarks.add(tileKey(chalkA.x, chalkA.y));
+  state.chalkMarks.add(tileKey(chalkB.x, chalkB.y));
+
+  const wispTile = path[Math.min(path.length - 1, doorIndex + 4)];
+  holdWispAt(state, wispTile.x, wispTile.y);
+  state.stingCooldownUntil = state.now + 30;
+  state.mode = 'playing';
+}
+
+// Biome 3 (level 6, violet deep): narrow light, a locked door ahead,
+// key and oil in frame, wisp closing in, compass arc burning.
+function stageBiomeThreeScene(state) {
+  startLevel(state, 5);
+  const path = solutionPath(state);
+  const doorTiles = new Set(state.maze.doors.map((door) => tileKey(door.x, door.y)));
+  let doorIndex = path.findIndex((tile) => doorTiles.has(tileKey(tile.x, tile.y)));
+  if (doorIndex < 8) doorIndex = Math.min(path.length - 4, 16);
+  const playerIndex = Math.max(0, doorIndex - 3);
+  teleportToPathTile(state, path, playerIndex);
+  state.player.facing = 1;
+  inkExploredAlongPath(state, path, playerIndex, 1, 31337, 0.3);
+  topUpExploredBranches(state, path, playerIndex, 0.4, 7171);
+
+  state.timer = 196.4;
+  state.steps = 689;
+  state.oil = 44;
   state.keysHeld = 1;
   state.chalkLeft = Math.max(0, state.level.chalk - 3);
   state.chalkUsed = 3;
   state.compassLeft = Math.max(0, state.level.compass - 1);
-  if (state.maze.keys.length > 0) state.maze.keys[0].taken = true;
-  if (state.maze.oilBottles.length > 0) state.maze.oilBottles[0].taken = true;
+  state.compassPulseUntil = state.now + 2.0;
 
-  const chalkA = path[Math.max(0, playerIndex - 9)];
-  const chalkB = path[Math.max(0, playerIndex - 4)];
-  state.chalkMarks.add(tileKey(chalkA.x, chalkA.y));
-  state.chalkMarks.add(tileKey(chalkB.x, chalkB.y));
-
-  if (state.wisps.length > 0) {
-    const wispTile = path[Math.min(path.length - 1, playerIndex + 4)];
-    state.wisps[0].x = wispTile.x + 0.5;
-    state.wisps[0].y = wispTile.y + 0.5;
-    state.wisps[0].path = [];
-    state.wisps[0].pathIndex = 0;
-    state.wisps[0].retargetTimer = 4;
-  }
-  state.stingCooldownUntil = state.now + 5;
-  state.mode = 'playing';
-}
-
-// Hard: level 5, narrow light, a locked barred door ahead, its key
-// behind, and a wisp closing in.
-function stageHardScene(state) {
-  startLevel(state, 4);
-  const path = solutionPath(state);
-  const doorTiles = new Set(state.maze.doors.map((door) => tileKey(door.x, door.y)));
-  let doorIndex = path.findIndex((tile) => doorTiles.has(tileKey(tile.x, tile.y)));
-  if (doorIndex < 6) doorIndex = Math.min(path.length - 4, 12);
-  const playerIndex = Math.max(0, doorIndex - 3);
-  teleportToPathTile(state, path, playerIndex);
-  inkExploredAlongPath(state, path, playerIndex, 2, 9001);
-
-  state.timer = 154.8;
-  state.steps = 612;
-  state.oil = 48;
-  state.keysHeld = 0;
-  state.chalkLeft = Math.max(0, state.level.chalk - 4);
-  state.chalkUsed = 4;
-  state.compassLeft = Math.max(0, state.level.compass - 2);
-
-  // Put an untaken key in frame behind the player.
-  const keyTile = path[Math.max(0, playerIndex - 3)];
+  // An untaken key and an oil bottle staged into the frame.
+  const keyTile = path[Math.max(0, playerIndex - 4)];
   const freeKey = state.maze.keys.find((key) => !key.taken);
   if (freeKey) {
     freeKey.x = keyTile.x;
     freeKey.y = keyTile.y;
   }
-
-  if (state.wisps.length > 0) {
-    const wispTile = path[Math.max(0, playerIndex - 5)];
-    state.wisps[0].x = wispTile.x + 0.5;
-    state.wisps[0].y = wispTile.y + 0.5;
-    state.wisps[0].path = [];
-    state.wisps[0].pathIndex = 0;
-    state.wisps[0].retargetTimer = 4;
+  const bottleTile = path[Math.max(0, playerIndex - 6)];
+  const freeBottle = state.maze.oilBottles.find((bottle) => !bottle.taken);
+  if (freeBottle) {
+    freeBottle.x = bottleTile.x;
+    freeBottle.y = bottleTile.y;
   }
-  const chalkTile = path[Math.max(0, playerIndex - 2)];
-  state.chalkMarks.add(tileKey(chalkTile.x, chalkTile.y));
-  state.stingCooldownUntil = state.now + 5;
+
+  const chalkA = path[Math.max(0, playerIndex - 7)];
+  const chalkB = path[Math.max(0, playerIndex - 2)];
+  state.chalkMarks.add(tileKey(chalkA.x, chalkA.y));
+  state.chalkMarks.add(tileKey(chalkB.x, chalkB.y));
+
+  const wispTile = path[Math.min(path.length - 1, doorIndex + 3)];
+  holdWispAt(state, wispTile.x, wispTile.y);
+  state.stingCooldownUntil = state.now + 30;
   state.mode = 'playing';
 }
 
-function stageFinishScene(state) {
-  startLevel(state, 2);
+// Victory: the run summary after the sixth gate — totals across all
+// six descents and the letter rank they earn.
+function stageVictoryScene(state) {
+  startLevel(state, 5);
   const path = solutionPath(state);
   const playerIndex = Math.max(0, path.length - 2);
   teleportToPathTile(state, path, playerIndex);
   inkExploredAlongPath(state, path, path.length - 1, 2, 1357);
+  topUpExploredBranches(state, path, path.length - 1, 0.62, 8181);
 
-  state.timer = 168.2;
-  state.steps = 743;
-  state.oil = 37;
+  state.timer = 171.3;
+  state.steps = 604;
+  state.oil = 58;
   state.keysHeld = 0;
   state.chalkLeft = Math.max(0, state.level.chalk - 3);
   state.chalkUsed = 3;
-  state.compassLeft = Math.max(0, state.level.compass - 1);
+  state.compassLeft = Math.max(0, state.level.compass - 2);
   state.lastStats = buildLevelStats(state);
-  state.totalScore = state.lastStats.score + 1840;
-  state.totalTime = state.timer + 211.5;
+  state.totalTime = 713.4;
+  state.totalSteps = 2986;
+  state.oilRemainingSum = 54 * 6;
+  state.levelsFinished = 6;
+  state.totalScore = state.lastStats.score + 5240;
   state.statsCounted = true;
   state.mode = 'complete';
 }
