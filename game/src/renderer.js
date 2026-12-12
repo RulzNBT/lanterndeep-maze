@@ -1,0 +1,525 @@
+// World renderer: stone walls with bevelled highlights, textured
+// floors, the teal exit gate, barred locked doors, pickups, wisps,
+// the hooded lantern-bearer, particles, then darkness, beacon, and
+// the side panel on top.
+import { VIEW, computeCamera } from './game-state.js';
+import { hashTileCoordinates } from './seeded-random.js';
+import {
+  drawCompassPulse,
+  drawExitBeacon,
+  drawLanternDarkness,
+  drawWarmLanternGlow,
+} from './lantern-lighting.js';
+import { drawParchmentMinimap } from './minimap.js';
+import { drawHeadsUpDisplay } from './hud.js';
+
+export function renderGameFrame(ctx, state) {
+  const camera = computeCamera(state);
+  ctx.fillStyle = '#070912';
+  ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, VIEW.playWidth, VIEW.height);
+  ctx.clip();
+  ctx.fillStyle = '#0b0e1f';
+  ctx.fillRect(0, 0, VIEW.playWidth, VIEW.height);
+
+  drawMazeTiles(ctx, state, camera);
+  drawChalkMarks(ctx, state, camera);
+  drawExitGate(ctx, state, camera);
+  drawLockedDoors(ctx, state, camera);
+  drawPickups(ctx, state, camera);
+  drawWisps(ctx, state, camera);
+  drawPlayer(ctx, state, camera);
+  drawParticles(ctx, state, camera);
+  drawWarmLanternGlow(ctx, state);
+  drawLanternDarkness(ctx, state);
+  drawExitBeacon(ctx, state);
+  drawCompassPulse(ctx, state);
+  drawStingFlash(ctx, state);
+  drawMessageBanner(ctx, state);
+  ctx.restore();
+
+  drawHeadsUpDisplay(ctx, state);
+  drawParchmentMinimap(ctx, state, {
+    x: VIEW.panelX + 18,
+    y: 52,
+    width: VIEW.panelWidth - 36,
+    height: 262,
+  });
+}
+
+function tileScreenPosition(camera, tileX, tileY) {
+  return {
+    x: tileX * VIEW.tileSize - camera.x,
+    y: tileY * VIEW.tileSize - camera.y,
+  };
+}
+
+function drawMazeTiles(ctx, state, camera) {
+  const maze = state.maze;
+  const size = VIEW.tileSize;
+  const minX = Math.max(0, Math.floor(camera.x / size));
+  const maxX = Math.min(maze.width - 1, Math.ceil((camera.x + VIEW.playWidth) / size));
+  const minY = Math.max(0, Math.floor(camera.y / size));
+  const maxY = Math.min(maze.height - 1, Math.ceil((camera.y + VIEW.height) / size));
+
+  for (let y = minY; y <= maxY; y++) {
+    for (let x = minX; x <= maxX; x++) {
+      const pos = tileScreenPosition(camera, x, y);
+      if (maze.tiles[y][x] === 1) {
+        drawStoneWallTile(ctx, maze, x, y, pos.x, pos.y, size);
+      } else {
+        drawStoneFloorTile(ctx, x, y, pos.x, pos.y, size);
+      }
+    }
+  }
+}
+
+function drawStoneFloorTile(ctx, tileX, tileY, x, y, size) {
+  const variation = hashTileCoordinates(tileX, tileY, 3);
+  const lightness = 13 + Math.floor(variation * 6);
+  ctx.fillStyle = 'hsl(232, 32%, ' + lightness + '%)';
+  ctx.fillRect(x, y, size, size);
+  ctx.strokeStyle = 'rgba(90, 102, 170, 0.16)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x + 0.5, y + 0.5, size - 1, size - 1);
+
+  // Deterministic speckles and the odd hairline crack.
+  ctx.fillStyle = 'rgba(160, 175, 235, 0.20)';
+  for (let i = 0; i < 4; i++) {
+    const sx = x + 6 + hashTileCoordinates(tileX, tileY, 10 + i) * (size - 12);
+    const sy = y + 6 + hashTileCoordinates(tileX, tileY, 20 + i) * (size - 12);
+    ctx.fillRect(sx, sy, 2.4, 2.4);
+  }
+  if (variation > 0.72) {
+    ctx.strokeStyle = 'rgba(6, 8, 20, 0.55)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    const startX = x + 10 + variation * 24;
+    ctx.moveTo(startX, y + 8);
+    ctx.lineTo(startX + 12, y + 26);
+    ctx.lineTo(startX + 4, y + 44);
+    ctx.lineTo(startX + 16, y + size - 8);
+    ctx.stroke();
+  }
+}
+
+function drawStoneWallTile(ctx, maze, tileX, tileY, x, y, size) {
+  const variation = hashTileCoordinates(tileX, tileY, 7);
+  ctx.fillStyle = '#1b1f3d';
+  ctx.fillRect(x, y, size, size);
+
+  const inset = 3;
+  const blockLightness = 24 + Math.floor(variation * 7);
+  ctx.fillStyle = 'hsl(233, 38%, ' + blockLightness + '%)';
+  ctx.fillRect(x + inset, y + inset, size - inset * 2, size - inset * 2);
+
+  // Bevel: bright top and left edges, deep shadow at the base, so
+  // walls read as raised stone against the darker floor at a glance.
+  ctx.fillStyle = 'rgba(168, 184, 255, 0.42)';
+  ctx.fillRect(x + inset, y + inset, size - inset * 2, 4);
+  ctx.fillStyle = 'rgba(140, 158, 235, 0.26)';
+  ctx.fillRect(x + inset, y + inset, 4, size - inset * 2);
+  ctx.fillStyle = 'rgba(4, 6, 18, 0.55)';
+  ctx.fillRect(x + inset, y + size - inset - 6, size - inset * 2, 6);
+  ctx.fillStyle = 'rgba(4, 6, 18, 0.35)';
+  ctx.fillRect(x + size - inset - 5, y + inset, 5, size - inset * 2);
+
+  // Brick seams, offset per tile.
+  ctx.strokeStyle = 'rgba(8, 10, 26, 0.5)';
+  ctx.lineWidth = 2;
+  const seamY = y + size * (0.36 + variation * 0.28);
+  ctx.beginPath();
+  ctx.moveTo(x + inset, seamY);
+  ctx.lineTo(x + size - inset, seamY);
+  const seamX = x + size * (0.3 + hashTileCoordinates(tileX, tileY, 9) * 0.4);
+  ctx.moveTo(seamX, y + inset);
+  ctx.lineTo(seamX, seamY);
+  ctx.moveTo(seamX + 18 > x + size - inset ? seamX - 18 : seamX + 18, seamY);
+  ctx.lineTo(seamX + 18 > x + size - inset ? seamX - 18 : seamX + 18, y + size - inset);
+  ctx.stroke();
+
+  // A lit lip where the wall meets open floor below.
+  if (tileY + 1 < maze.height && maze.tiles[tileY + 1][tileX] === 0) {
+    ctx.fillStyle = 'rgba(190, 205, 255, 0.20)';
+    ctx.fillRect(x, y + size - 3, size, 3);
+  }
+}
+
+function drawChalkMarks(ctx, state, camera) {
+  ctx.strokeStyle = 'rgba(250, 250, 245, 0.92)';
+  ctx.lineWidth = 5;
+  ctx.lineCap = 'round';
+  for (const mark of state.chalkMarks) {
+    const parts = mark.split(',');
+    const pos = tileScreenPosition(camera, Number(parts[0]), Number(parts[1]));
+    const centreX = pos.x + VIEW.tileSize / 2;
+    const centreY = pos.y + VIEW.tileSize / 2;
+    ctx.beginPath();
+    ctx.moveTo(centreX - 15, centreY - 15);
+    ctx.lineTo(centreX + 15, centreY + 15);
+    ctx.moveTo(centreX + 15, centreY - 15);
+    ctx.lineTo(centreX - 15, centreY + 15);
+    ctx.stroke();
+  }
+  ctx.lineCap = 'butt';
+}
+
+function drawExitGate(ctx, state, camera) {
+  const exit = state.maze.exit;
+  const pos = tileScreenPosition(camera, exit.x, exit.y);
+  const size = VIEW.tileSize;
+  const centreX = pos.x + size / 2;
+  const pulse = 0.8 + Math.sin(state.now * 3.1) * 0.2;
+
+  // Glowing teal doorway with an arched top.
+  const doorGradient = ctx.createLinearGradient(0, pos.y, 0, pos.y + size);
+  doorGradient.addColorStop(0, 'rgba(153, 246, 228,' + (0.95 * pulse).toFixed(2) + ')');
+  doorGradient.addColorStop(1, 'rgba(13, 148, 136, 0.95)');
+  ctx.fillStyle = doorGradient;
+  ctx.beginPath();
+  ctx.moveTo(pos.x + 10, pos.y + size);
+  ctx.lineTo(pos.x + 10, pos.y + 24);
+  ctx.arc(centreX, pos.y + 24, size / 2 - 10, Math.PI, 0);
+  ctx.lineTo(pos.x + size - 10, pos.y + size);
+  ctx.closePath();
+  ctx.fill();
+
+  // Stone posts and lintel runes.
+  ctx.fillStyle = '#134e4a';
+  ctx.fillRect(pos.x + 3, pos.y + 14, 9, size - 14);
+  ctx.fillRect(pos.x + size - 12, pos.y + 14, 9, size - 14);
+  ctx.fillStyle = '#5eead4';
+  for (let i = 0; i < 3; i++) {
+    const runeX = centreX - 16 + i * 16;
+    ctx.beginPath();
+    ctx.arc(runeX, pos.y + 13, 3.4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.strokeStyle = 'rgba(204, 251, 241, 0.9)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(pos.x + 10, pos.y + size);
+  ctx.lineTo(pos.x + 10, pos.y + 24);
+  ctx.arc(centreX, pos.y + 24, size / 2 - 10, Math.PI, 0);
+  ctx.lineTo(pos.x + size - 10, pos.y + size);
+  ctx.stroke();
+
+  // Rising teal sparks, positioned deterministically from time.
+  ctx.fillStyle = 'rgba(153, 246, 228, 0.9)';
+  for (let i = 0; i < 7; i++) {
+    const cycle = (state.now * 0.55 + i / 7) % 1;
+    const sparkX = centreX + Math.sin(i * 2.4 + state.now * 2) * 17;
+    const sparkY = pos.y + size - cycle * (size + 26);
+    ctx.globalAlpha = 1 - cycle;
+    ctx.beginPath();
+    ctx.arc(sparkX, sparkY, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawLockedDoors(ctx, state, camera) {
+  const size = VIEW.tileSize;
+  for (const door of state.maze.doors) {
+    const pos = tileScreenPosition(camera, door.x, door.y);
+    const lift = door.openAmount * (size - 6);
+
+    ctx.fillStyle = '#3a2a18';
+    ctx.fillRect(pos.x + 2, pos.y + 2, size - 4, size - 4);
+    ctx.strokeStyle = '#c99a4a';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(pos.x + 4, pos.y + 4, size - 8, size - 8);
+
+    // Vertical bars that grind upward as the gate opens.
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(pos.x + 4, pos.y + 4, size - 8, size - 8);
+    ctx.clip();
+    ctx.fillStyle = '#8a5a2b';
+    for (let i = 0; i < 5; i++) {
+      const barX = pos.x + 10 + i * 11;
+      ctx.fillRect(barX, pos.y + 4 - lift, 6, size - 8);
+      ctx.fillStyle = '#d9a84e';
+      ctx.fillRect(barX, pos.y + 4 - lift, 2, size - 8);
+      ctx.fillStyle = '#8a5a2b';
+    }
+    ctx.fillStyle = '#6e4520';
+    ctx.fillRect(pos.x + 4, pos.y + 16 - lift, size - 8, 7);
+    ctx.fillRect(pos.x + 4, pos.y + size - 23 - lift, size - 8, 7);
+    ctx.restore();
+
+    if (!door.open) {
+      // Brass keyhole plate, big enough to read at thumbnail size.
+      const centreX = pos.x + size / 2;
+      const centreY = pos.y + size / 2;
+      ctx.fillStyle = '#f2c14e';
+      ctx.strokeStyle = '#7c4a12';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(centreX, centreY, 13, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#2a1a08';
+      ctx.beginPath();
+      ctx.arc(centreX, centreY - 3, 4.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillRect(centreX - 2.6, centreY - 1, 5.2, 9);
+    }
+  }
+}
+
+function drawPickups(ctx, state, camera) {
+  const size = VIEW.tileSize;
+  for (const key of state.maze.keys) {
+    if (key.taken) continue;
+    const pos = tileScreenPosition(camera, key.x, key.y);
+    const bob = Math.sin(state.now * 2.6 + key.phase) * 4;
+    const centreX = pos.x + size / 2;
+    const centreY = pos.y + size / 2 + bob;
+    drawPickupGlow(ctx, centreX, centreY, 'rgba(251, 191, 36, 0.30)');
+    ctx.save();
+    ctx.translate(centreX, centreY);
+    ctx.rotate(-0.7 + Math.sin(state.now * 1.8 + key.phase) * 0.12);
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.arc(-11, 0, 10, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-2, 0);
+    ctx.lineTo(20, 0);
+    ctx.moveTo(13, 0);
+    ctx.lineTo(13, 10);
+    ctx.moveTo(20, 0);
+    ctx.lineTo(20, 12);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  for (const bottle of state.maze.oilBottles) {
+    if (bottle.taken) continue;
+    const pos = tileScreenPosition(camera, bottle.x, bottle.y);
+    const bob = Math.sin(state.now * 2.2 + bottle.phase) * 3.5;
+    const centreX = pos.x + size / 2;
+    const centreY = pos.y + size / 2 + bob;
+    drawPickupGlow(ctx, centreX, centreY, 'rgba(255, 150, 50, 0.32)');
+    // Flask: cork, neck, round amber body.
+    ctx.fillStyle = '#b07a3f';
+    ctx.fillRect(centreX - 5, centreY - 24, 10, 9);
+    ctx.fillStyle = '#9adbe8';
+    ctx.fillRect(centreX - 6, centreY - 16, 12, 10);
+    const bodyGradient = ctx.createRadialGradient(
+      centreX - 5, centreY + 2, 3, centreX, centreY + 6, 19
+    );
+    bodyGradient.addColorStop(0, '#ffd98a');
+    bodyGradient.addColorStop(1, '#d97706');
+    ctx.fillStyle = bodyGradient;
+    ctx.beginPath();
+    ctx.arc(centreX, centreY + 7, 17, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(220, 245, 255, 0.85)';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+    ctx.beginPath();
+    ctx.arc(centreX - 6, centreY + 1, 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawPickupGlow(ctx, centreX, centreY, color) {
+  const gradient = ctx.createRadialGradient(centreX, centreY, 0, centreX, centreY, 42);
+  gradient.addColorStop(0, color);
+  gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.fillStyle = gradient;
+  ctx.fillRect(centreX - 42, centreY - 42, 84, 84);
+  ctx.restore();
+}
+
+function drawWisps(ctx, state, camera) {
+  for (const wisp of state.wisps) {
+    const centreX = wisp.x * VIEW.tileSize - camera.x;
+    const centreY = wisp.y * VIEW.tileSize - camera.y + Math.sin(wisp.phase) * 5;
+    const pulse = 1 + Math.sin(wisp.phase * 1.7) * 0.14;
+
+    const glow = ctx.createRadialGradient(centreX, centreY, 0, centreX, centreY, 58 * pulse);
+    glow.addColorStop(0, 'rgba(196, 181, 253, 0.75)');
+    glow.addColorStop(0.35, 'rgba(139, 92, 246, 0.42)');
+    glow.addColorStop(1, 'rgba(109, 40, 217, 0)');
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = glow;
+    ctx.fillRect(centreX - 62, centreY - 62, 124, 124);
+    ctx.restore();
+
+    // Teardrop body with a trailing tail.
+    ctx.fillStyle = 'rgba(167, 139, 250, 0.92)';
+    ctx.beginPath();
+    ctx.arc(centreX, centreY - 4, 17 * pulse, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(centreX - 12, centreY + 6);
+    ctx.quadraticCurveTo(centreX, centreY + 34 + Math.sin(wisp.phase * 2.3) * 6, centreX + 12, centreY + 6);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#f5f3ff';
+    ctx.beginPath();
+    ctx.arc(centreX, centreY - 6, 9.5 * pulse, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Two dark eyes make the wisp read as a creature, not a lamp.
+    const lookX = Math.max(-3, Math.min(3, (state.player.x - wisp.x) * 2));
+    ctx.fillStyle = '#2e1065';
+    ctx.beginPath();
+    ctx.arc(centreX - 4.5 + lookX, centreY - 7, 2.5, 0, Math.PI * 2);
+    ctx.arc(centreX + 4.5 + lookX, centreY - 7, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawPlayer(ctx, state, camera) {
+  const player = state.player;
+  const centreX = player.x * VIEW.tileSize - camera.x;
+  const bob = player.moving ? Math.abs(Math.sin(player.stepPhase)) * 4 : Math.sin(state.now * 2) * 1.2;
+  const centreY = player.y * VIEW.tileSize - camera.y - bob;
+  const facing = player.facing;
+
+  // Soft shadow.
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+  ctx.beginPath();
+  ctx.ellipse(centreX, player.y * VIEW.tileSize - camera.y + 24, 20, 7, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Cloak.
+  const cloakGradient = ctx.createLinearGradient(0, centreY - 30, 0, centreY + 28);
+  cloakGradient.addColorStop(0, '#7c3f21');
+  cloakGradient.addColorStop(1, '#4a2412');
+  ctx.fillStyle = cloakGradient;
+  ctx.beginPath();
+  ctx.moveTo(centreX, centreY - 30);
+  ctx.quadraticCurveTo(centreX + 22, centreY - 6, centreX + 19, centreY + 27);
+  ctx.quadraticCurveTo(centreX, centreY + 33, centreX - 19, centreY + 27);
+  ctx.quadraticCurveTo(centreX - 22, centreY - 6, centreX, centreY - 30);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 190, 110, 0.5)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Hood and shadowed face.
+  ctx.fillStyle = '#5d2f16';
+  ctx.beginPath();
+  ctx.arc(centreX, centreY - 19, 15, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#1d1008';
+  ctx.beginPath();
+  ctx.arc(centreX + facing * 2, centreY - 17, 10, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#ffd98a';
+  ctx.beginPath();
+  ctx.arc(centreX + facing * 5 - 3.5, centreY - 18, 1.9, 0, Math.PI * 2);
+  ctx.arc(centreX + facing * 5 + 3.5, centreY - 18, 1.9, 0, Math.PI * 2);
+  ctx.fill();
+
+  // The lantern, held out in front, swinging as the player walks.
+  const swing = player.moving ? Math.sin(player.stepPhase) * 4 : Math.sin(state.now * 1.7) * 1.6;
+  const lanternX = centreX + facing * 26;
+  const lanternY = centreY + 6 + swing;
+  ctx.strokeStyle = '#3a2410';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(centreX + facing * 10, centreY - 2);
+  ctx.lineTo(lanternX, lanternY - 12);
+  ctx.stroke();
+
+  const flame = state.oil > 0 ? 1 : 0.35;
+  const lanternGlow = ctx.createRadialGradient(lanternX, lanternY, 0, lanternX, lanternY, 44 * flame);
+  lanternGlow.addColorStop(0, 'rgba(255, 224, 150, 0.95)');
+  lanternGlow.addColorStop(0.4, 'rgba(255, 170, 60, 0.45)');
+  lanternGlow.addColorStop(1, 'rgba(255, 140, 40, 0)');
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.fillStyle = lanternGlow;
+  ctx.fillRect(lanternX - 46, lanternY - 46, 92, 92);
+  ctx.restore();
+
+  ctx.strokeStyle = '#2b1c0c';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(lanternX - 9, lanternY - 13, 18, 26);
+  ctx.fillStyle = state.oil > 0 ? '#ffcf6e' : '#8a6a3b';
+  ctx.fillRect(lanternX - 6, lanternY - 9, 12, 18);
+  ctx.fillStyle = '#fff3c4';
+  ctx.beginPath();
+  ctx.ellipse(lanternX, lanternY, 3.6 * flame + 1, 6.5 * flame + 1.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#2b1c0c';
+  ctx.fillRect(lanternX - 11, lanternY - 17, 22, 5);
+}
+
+function drawParticles(ctx, state, camera) {
+  for (const particle of state.particles) {
+    const alpha = 1 - particle.life / particle.maxLife;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, alpha);
+    ctx.fillStyle = particle.color;
+    ctx.beginPath();
+    ctx.arc(
+      particle.x * VIEW.tileSize - camera.x,
+      particle.y * VIEW.tileSize - camera.y,
+      particle.size,
+      0,
+      Math.PI * 2
+    );
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+function drawStingFlash(ctx, state) {
+  if (state.now < state.flashUntil) {
+    const alpha = ((state.flashUntil - state.now) / 0.38) * 0.34;
+    ctx.fillStyle = 'rgba(150, 90, 255,' + alpha.toFixed(3) + ')';
+    ctx.fillRect(0, 0, VIEW.playWidth, VIEW.height);
+    return;
+  }
+  // A violet creep at the screen edges warns that a wisp is close,
+  // even when it is still outside the lantern light.
+  let nearest = Infinity;
+  for (const wisp of state.wisps) {
+    const distance = Math.hypot(state.player.x - wisp.x, state.player.y - wisp.y);
+    if (distance < nearest) nearest = distance;
+  }
+  if (nearest >= 3.2) return;
+  const strength = (1 - nearest / 3.2) * (0.16 + Math.sin(state.now * 6) * 0.05);
+  const vignette = ctx.createRadialGradient(
+    VIEW.playWidth / 2, VIEW.height / 2, VIEW.height * 0.34,
+    VIEW.playWidth / 2, VIEW.height / 2, VIEW.height * 0.78
+  );
+  vignette.addColorStop(0, 'rgba(139, 92, 246, 0)');
+  vignette.addColorStop(1, 'rgba(139, 92, 246,' + Math.max(0, strength).toFixed(3) + ')');
+  ctx.fillStyle = vignette;
+  ctx.fillRect(0, 0, VIEW.playWidth, VIEW.height);
+}
+
+function drawMessageBanner(ctx, state) {
+  if (!state.message || state.now >= state.messageUntil) return;
+  ctx.font = '700 22px system-ui, sans-serif';
+  const textWidth = ctx.measureText(state.message).width;
+  const boxWidth = textWidth + 44;
+  const boxX = (VIEW.playWidth - boxWidth) / 2;
+  const boxY = VIEW.height - 66;
+  ctx.fillStyle = 'rgba(10, 12, 30, 0.88)';
+  ctx.fillRect(boxX, boxY, boxWidth, 44);
+  ctx.strokeStyle = 'rgba(255, 217, 138, 0.75)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(boxX, boxY, boxWidth, 44);
+  ctx.fillStyle = '#fff7e0';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(state.message, VIEW.playWidth / 2, boxY + 23);
+}
