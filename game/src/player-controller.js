@@ -5,6 +5,7 @@ import { VIEW, showMessage, spawnParticleBurst, tileKey } from './game-state.js'
 import { doorAtTile, isWallTile } from './maze-generator.js';
 import { updateRunePortalTravel } from './rune-portals.js';
 import { checkSunkenRelicPickups } from './sunken-relics.js';
+import { isShiftingStonePassable, shiftingStoneAtTile } from './shifting-stones.js';
 
 export function updatePlayerMovement(state, input, dt, sound) {
   const player = state.player;
@@ -110,6 +111,14 @@ function moveAlongAxis(state, deltaX, deltaY) {
 }
 
 function isSolidTile(state, tileX, tileY) {
+  const stone = shiftingStoneAtTile(state.maze, tileX, tileY);
+  if (stone) {
+    // Escape hatch: a bearer already inside the gap can always
+    // walk out, whatever the slab is doing.
+    const insideGap =
+      Math.floor(state.player.x) === tileX && Math.floor(state.player.y) === tileY;
+    return !insideGap && !isShiftingStonePassable(stone);
+  }
   if (isWallTile(state.maze, tileX, tileY)) return true;
   const door = doorAtTile(state.maze, tileX, tileY);
   return Boolean(door && !door.open);

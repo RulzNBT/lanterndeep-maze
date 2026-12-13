@@ -155,6 +155,14 @@ export function createSoundSynth() {
     tone(3520, 0.5, 'triangle', 0.04, null, 0.27);
   }
 
+  function playStoneGrind() {
+    // Low stone-on-stone: filtered rumble under a falling groan.
+    noiseBurst(1.1, 0.09, 220, 0);
+    noiseBurst(0.8, 0.05, 480, 0.15);
+    tone(72, 1.2, 'sawtooth', 0.045, 48, 0);
+    tone(144, 0.9, 'triangle', 0.03, 96, 0.1);
+  }
+
   function playButtonClick() {
     tone(740, 0.09, 'triangle', 0.08, 980, 0);
   }
@@ -173,6 +181,7 @@ export function createSoundSynth() {
     playFinishFanfare,
     playPortalWarp,
     playRelicChime,
+    playStoneGrind,
     playButtonClick,
   };
 }

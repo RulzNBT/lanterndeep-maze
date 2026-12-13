@@ -3,14 +3,14 @@
 //
 // Three biomes, two levels each. Every palette keeps the same value
 // structure so the maze reads like a blueprint at thumbnail size:
-// a bright wall top, a mid-dark wall front, and a near-black floor
-// (wall-top vs floor luminance gap well over 40% in all three).
+// a bright wall top, a mid-dark wall front, and a deep stone-slab
+// floor that stays clearly darker than the masonry it threads.
 export const BIOME_PALETTES = [
   {
     // Levels 1-2: slate stone, amber lantern, teal gate.
     wallTop: '#7C8EA3',
     wallFront: '#334155',
-    floor: '#121824',
+    floor: '#1D2739',
     accent: '#F59E0B',
     gate: '#2DD4BF',
     lantern: '#F59E0B',
@@ -23,7 +23,7 @@ export const BIOME_PALETTES = [
     // Levels 3-4: sunken teal stone, cyan accents, gold lantern.
     wallTop: '#4FB3A2',
     wallFront: '#1B4D4B',
-    floor: '#0B2226',
+    floor: '#14323A',
     accent: '#38BDF8',
     gate: '#2DD4BF',
     lantern: '#FBBF24',
@@ -36,7 +36,7 @@ export const BIOME_PALETTES = [
     // Levels 5-6: violet deep, magenta accents, bright gold lantern.
     wallTop: '#A27DE0',
     wallFront: '#432874',
-    floor: '#130B24',
+    floor: '#1E1436',
     accent: '#E879F9',
     gate: '#2DD4BF',
     lantern: '#FACC15',
@@ -65,6 +65,7 @@ export const LEVEL_DEFINITIONS = [
     loopCount: 2,
     chalk: 6,
     compass: 3,
+    shiftingStones: 2,
     portalPairs: 0,
   },
   {
@@ -81,6 +82,7 @@ export const LEVEL_DEFINITIONS = [
     loopCount: 3,
     chalk: 6,
     compass: 3,
+    shiftingStones: 3,
     portalPairs: 1,
   },
   {
@@ -97,6 +99,7 @@ export const LEVEL_DEFINITIONS = [
     loopCount: 4,
     chalk: 7,
     compass: 3,
+    shiftingStones: 3,
     portalPairs: 1,
   },
   {
@@ -113,6 +116,7 @@ export const LEVEL_DEFINITIONS = [
     loopCount: 5,
     chalk: 7,
     compass: 4,
+    shiftingStones: 3,
     portalPairs: 1,
   },
   {
@@ -129,6 +133,7 @@ export const LEVEL_DEFINITIONS = [
     loopCount: 6,
     chalk: 8,
     compass: 4,
+    shiftingStones: 3,
     portalPairs: 2,
   },
   {
@@ -145,6 +150,7 @@ export const LEVEL_DEFINITIONS = [
     loopCount: 7,
     chalk: 8,
     compass: 4,
+    shiftingStones: 3,
     portalPairs: 2,
   },
 ];

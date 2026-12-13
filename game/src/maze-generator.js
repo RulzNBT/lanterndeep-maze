@@ -18,6 +18,7 @@
 import { createSeededRandom } from './seeded-random.js';
 import { placePairedRunePortals } from './rune-portals.js';
 import { placeSunkenRelicsInDeadEnds } from './sunken-relics.js';
+import { placeShiftingStones } from './shifting-stones.js';
 
 export function generateMazeWithSeed(level) {
   let bestValid = null;
@@ -105,9 +106,14 @@ function buildMazeAttempt(level, seed, loopCount) {
     maxDistance,
     portals: [],
     relics: [],
+    shiftingStones: [],
   };
   maze.portals = placePairedRunePortals(maze, level, taken, rng);
   maze.relics = placeSunkenRelicsInDeadEnds(maze, taken, rng);
+  // Shifting stones sit in wall tiles and only ever open stone
+  // that was solid, so the key/door solvability above is untouched
+  // whether they are open, shut, or mid-grind.
+  maze.shiftingStones = placeShiftingStones(maze, level, rng);
   return maze;
 }
 

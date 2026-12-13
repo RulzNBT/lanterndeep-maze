@@ -16,7 +16,7 @@ export function drawWarmLanternGlow(ctx, state) {
   const playerX = state.player.x * VIEW.tileSize - state.camera.x;
   const playerY = state.player.y * VIEW.tileSize - state.camera.y;
   const gradient = ctx.createRadialGradient(playerX, playerY, 0, playerX, playerY, radius * 1.25);
-  gradient.addColorStop(0, 'rgba(' + palette.lanternRgb + ', 0.34)');
+  gradient.addColorStop(0, 'rgba(' + palette.lanternRgb + ', 0.38)');
   gradient.addColorStop(0.45, 'rgba(' + palette.lanternRgb + ', 0.16)');
   gradient.addColorStop(1, 'rgba(' + palette.lanternRgb + ', 0)');
   ctx.save();
@@ -30,14 +30,32 @@ export function drawLanternDarkness(ctx, state) {
   const radius = flickeringLightRadius(state);
   const playerX = state.player.x * VIEW.tileSize - state.camera.x;
   const playerY = state.player.y * VIEW.tileSize - state.camera.y;
-  const gradient = ctx.createRadialGradient(playerX, playerY, radius * 0.32, playerX, playerY, radius * 2.35);
-  // Ambient floor stays readable: max alpha 0.60 over brighter stone
-  // keeps distant wall structure legible even shrunk to a contact
-  // sheet, while the lantern pool still reads as the light source.
+  const gradient = ctx.createRadialGradient(playerX, playerY, radius * 0.32, playerX, playerY, radius * 2.9);
+  // Soft darkness: max alpha 0.44, so the connected masonry and
+  // slab floors stay legible across the whole frame — the maze
+  // structure is the picture — while the lantern pool still reads
+  // as the warm light the bearer carries through it.
   gradient.addColorStop(0, 'rgba(3, 5, 16, 0)');
-  gradient.addColorStop(0.42, 'rgba(3, 5, 16, 0.05)');
-  gradient.addColorStop(0.72, 'rgba(3, 5, 16, 0.32)');
-  gradient.addColorStop(1, 'rgba(2, 3, 12, 0.60)');
+  gradient.addColorStop(0.42, 'rgba(3, 5, 16, 0.03)');
+  gradient.addColorStop(0.72, 'rgba(3, 5, 16, 0.20)');
+  gradient.addColorStop(1, 'rgba(2, 3, 12, 0.44)');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, VIEW.playWidth, VIEW.height);
+}
+
+// A warm vignette hugging the frame edges, tinted like lantern
+// light on stone: it focuses the eye on the bearer and the gate
+// without swallowing the maze structure at the corners.
+export function drawWarmLanternVignette(ctx, state) {
+  const playerX = state.player.x * VIEW.tileSize - state.camera.x;
+  const playerY = state.player.y * VIEW.tileSize - state.camera.y;
+  const gradient = ctx.createRadialGradient(
+    playerX, playerY, VIEW.height * 0.42,
+    playerX, playerY, VIEW.height * 0.95
+  );
+  gradient.addColorStop(0, 'rgba(64, 36, 8, 0)');
+  gradient.addColorStop(0.75, 'rgba(64, 36, 8, 0.10)');
+  gradient.addColorStop(1, 'rgba(43, 22, 5, 0.30)');
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, VIEW.playWidth, VIEW.height);
 }

@@ -2,6 +2,7 @@
 // touched are inked in, so the map visibly fills as the player
 // explores. Chalk marks, the player, and the gate are plotted on it.
 import { tileKey } from './game-state.js';
+import { drawShiftingStoneMapMarkers } from './shifting-stones.js';
 
 export function drawParchmentMinimap(ctx, state, rect) {
   const maze = state.maze;
@@ -51,6 +52,7 @@ export function drawParchmentMinimap(ctx, state, rect) {
     ctx.stroke();
   }
 
+  drawShiftingStoneMapMarkers(ctx, state, originX, originY, cell, state.explored);
   drawPortalMarkers(ctx, state, originX, originY, cell);
   drawRelicMarkers(ctx, state, originX, originY, cell);
   drawGateMarker(ctx, state, originX, originY, cell);

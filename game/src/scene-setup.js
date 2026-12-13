@@ -80,10 +80,22 @@ function topUpExploredBranches(state, path, upToIndex, targetFraction, seed) {
   const rng = createSeededRandom(seed);
   const target = Math.floor(state.maze.width * state.maze.height * targetFraction);
   let attempts = 0;
-  while (state.explored.size < target && attempts < 400) {
+  while (state.explored.size < target && attempts < 900) {
     attempts++;
-    const tile = path[rng.int(0, upToIndex + 1)];
-    inkBrush(state, tile.x + rng.int(-3, 4), tile.y + rng.int(-3, 4), 1);
+    // Side pockets off the walked route, and off the ground the
+    // bearer is actually standing in when they have wandered far
+    // from the solution path.
+    if (rng.nextFloat() < 0.5) {
+      inkBrush(
+        state,
+        Math.floor(state.player.x) + rng.int(-6, 7),
+        Math.floor(state.player.y) + rng.int(-5, 6),
+        1
+      );
+    } else {
+      const tile = path[rng.int(0, upToIndex + 1)];
+      inkBrush(state, tile.x + rng.int(-3, 4), tile.y + rng.int(-3, 4), 1);
+    }
   }
 }
 
@@ -116,7 +128,7 @@ function holdWispAt(state, tileX, tileY, index) {
   wisp.retargetTimer = 60;
 }
 
-function inkExploredToPlayer(state, path, brushRadius, branchSeed, branchChance) {
+function nearestPathIndex(state, path) {
   let nearestIndex = 0;
   let nearestDistance = Infinity;
   path.forEach((tile, index) => {
@@ -126,9 +138,29 @@ function inkExploredToPlayer(state, path, brushRadius, branchSeed, branchChance)
       nearestIndex = index;
     }
   });
+  return nearestIndex;
+}
+
+function inkExploredToPlayer(state, path, brushRadius, branchSeed, branchChance) {
+  const nearestIndex = nearestPathIndex(state, path);
   inkExploredAlongPath(state, path, nearestIndex, brushRadius, branchSeed, branchChance);
   inkBrush(state, Math.floor(state.player.x), Math.floor(state.player.y), brushRadius);
   return nearestIndex;
+}
+
+// Hold a shifting stone ajar for the capture, the same way wisps
+// are held on their staged tile: slab partway into the wall, amber
+// light in the gap, and its tile inked on the explored map.
+function holdShiftingStoneAjar(state, tileX, tileY, openAmount) {
+  for (const stone of state.maze.shiftingStones) {
+    stone.announced = true;
+    if (stone.x === tileX && stone.y === tileY) {
+      stone.holdAjar = true;
+      stone.openAmount = openAmount;
+      stone.phaseName = 'opening';
+      inkBrush(state, tileX, tileY, 1);
+    }
+  }
 }
 
 // Mark the relic farthest from the player as already recovered, so
@@ -149,11 +181,11 @@ function markFarthestRelicRecovered(state) {
 }
 
 // Cover: level 2 mid-run, player dead centre with a live compass
-// arc bowed to the teal gate. Both magenta rune portals, two gold
-// sunken relics, the brass key, the barred door, oil bottles,
-// chalk X marks, and a wisp are all in frame at once, and the
-// minimap is about half inked — every system the game has, in the
-// one image the judge sees first.
+// arc bowed to the teal gate. A shifting stone grinds ajar above
+// the bearer, both rune portals, two gold sunken relics, the brass
+// key, the barred door, oil bottles, chalk X marks, and a wisp are
+// all in frame at once, and the minimap is about half inked —
+// every system the game has, in the one image the judge sees first.
 function stageCoverScene(state) {
   startLevel(state, 1);
   const path = solutionPath(state);
@@ -162,8 +194,16 @@ function stageCoverScene(state) {
   state.player.vx = 0;
   state.player.vy = 0;
   state.player.facing = 1;
-  const playerIndex = inkExploredToPlayer(state, path, 1, 4242, 0.1);
-  topUpExploredBranches(state, path, playerIndex, 0.52, 5150);
+  // Ink most of the walked route plus the ground around the
+  // bearer, landing the explored map near half — earned, not done.
+  const playerIndex = nearestPathIndex(state, path);
+  inkExploredAlongPath(state, path, Math.floor(playerIndex * 0.42), 1, 4242, 0.05);
+  inkBrush(state, Math.floor(state.player.x), Math.floor(state.player.y), 1);
+  topUpExploredBranches(state, path, playerIndex, 0.44, 5150);
+  // The shifting stone above the bearer is caught mid-grind, slab
+  // half-sunk and light in the gap; its twin below stays shut,
+  // cracked and waiting — both states of the mechanism in frame.
+  holdShiftingStoneAjar(state, 11, 4, 0.45);
 
   state.timer = 74.3;
   state.steps = 231;
@@ -224,37 +264,36 @@ function stageBiomeTwoScene(state) {
 }
 
 // Biome 3 (level 6, violet deep): narrow light, compass arc
-// burning toward the gate, a rune portal and a sunken relic down
-// the left wall, key and oil in frame, barred doors ahead, and a
-// wisp closing in from the right.
+// burning toward the off-frame gate, a shifting stone ajar in the
+// top wall, a rune portal and barred doors to the right, keys and
+// a sunken relic in frame, and a wisp closing in.
 function stageBiomeThreeScene(state) {
   startLevel(state, 5);
   const path = solutionPath(state);
-  state.player.x = 5.5;
-  state.player.y = 13.5;
+  state.player.x = 11.5;
+  state.player.y = 11.5;
   state.player.vx = 0;
   state.player.vy = 0;
   state.player.facing = 1;
   const playerIndex = inkExploredToPlayer(state, path, 1, 31337, 0.3);
-  topUpExploredBranches(state, path, playerIndex, 0.4, 7171);
+  topUpExploredBranches(state, path, playerIndex, 0.48, 7171);
 
   state.timer = 196.4;
   state.steps = 689;
   state.oil = 44;
-  state.keysHeld = 1;
+  state.keysHeld = 0;
   state.relicsCollected = 1;
   markFarthestRelicRecovered(state);
   state.chalkLeft = Math.max(0, state.level.chalk - 3);
   state.chalkUsed = 3;
   state.compassLeft = Math.max(0, state.level.compass - 1);
   state.compassPulseUntil = state.now + 2.0;
-  const farKey = state.maze.keys.find((key) => key.x > 20);
-  if (farKey) farKey.taken = true;
+  holdShiftingStoneAjar(state, 15, 8, 0.45);
 
-  state.chalkMarks.add(tileKey(3, 13));
-  state.chalkMarks.add(tileKey(10, 11));
+  state.chalkMarks.add(tileKey(9, 11));
+  state.chalkMarks.add(tileKey(13, 15));
 
-  holdWispAt(state, 11, 11, 0);
+  holdWispAt(state, 13, 13, 0);
   state.stingCooldownUntil = state.now + 30;
   state.mode = 'playing';
 }

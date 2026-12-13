@@ -9,6 +9,7 @@ import { renderGameFrame } from './renderer.js';
 import { drawLevelCompleteScreen, drawPauseOverlay, drawTitleScreen } from './screens.js';
 import { applySceneFromUrl } from './scene-setup.js';
 import { LEVEL_DEFINITIONS } from './level-definitions.js';
+import { updateShiftingStones } from './shifting-stones.js';
 
 export function bootLanterndeep() {
   const canvas = document.getElementById('lanterndeep-canvas');
@@ -125,6 +126,7 @@ function advanceAfterComplete(state, sound) {
 function updateGame(state, input, sound, dt) {
   animateDoors(state, dt);
   updateParticles(state, dt);
+  if (!state.paused) updateShiftingStones(state, dt, sound);
 
   if (state.mode === 'playing' && !state.paused) {
     state.timer += dt;

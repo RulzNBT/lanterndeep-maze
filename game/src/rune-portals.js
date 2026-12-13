@@ -143,26 +143,34 @@ export function drawRunePortalRings(ctx, state, camera) {
     const pulse = 0.85 + Math.sin(state.now * 2.8 + portal.phase) * 0.15;
 
     // Swirling violet pool inside the ring.
-    const pool = ctx.createRadialGradient(centreX, centreY, 2, centreX, centreY, 27);
-    pool.addColorStop(0, 'rgba(250, 208, 255, 0.95)');
-    pool.addColorStop(0.35, 'rgba(217, 70, 239, 0.85)');
-    pool.addColorStop(0.75, 'rgba(124, 58, 237, 0.55)');
+    const pool = ctx.createRadialGradient(centreX, centreY, 2, centreX, centreY, 19);
+    pool.addColorStop(0, 'rgba(250, 208, 255, 0.78)');
+    pool.addColorStop(0.35, 'rgba(217, 70, 239, 0.62)');
+    pool.addColorStop(0.75, 'rgba(124, 58, 237, 0.38)');
     pool.addColorStop(1, 'rgba(76, 29, 149, 0)');
     ctx.fillStyle = pool;
     ctx.beginPath();
-    ctx.ellipse(centreX, centreY, 28 * pulse, 23 * pulse, 0, 0, Math.PI * 2);
+    ctx.ellipse(centreX, centreY, 20 * pulse, 16 * pulse, 0, 0, Math.PI * 2);
     ctx.fill();
 
     // Dark rim so the ring reads against bright wall tops too.
-    ctx.strokeStyle = 'rgba(46, 16, 101, 0.9)';
-    ctx.lineWidth = 9;
+    // A slim double ring — dark rim, magenta thread, pale inner
+    // line — elegant enough to sit inside the masonry picture
+    // without shouting over it.
+    ctx.strokeStyle = 'rgba(46, 16, 101, 0.85)';
+    ctx.lineWidth = 6;
     ctx.beginPath();
-    ctx.ellipse(centreX, centreY, 27, 22, 0, 0, Math.PI * 2);
+    ctx.ellipse(centreX, centreY, 20, 16, 0, 0, Math.PI * 2);
     ctx.stroke();
     ctx.strokeStyle = '#e879f9';
-    ctx.lineWidth = 5;
+    ctx.lineWidth = 3.2;
     ctx.beginPath();
-    ctx.ellipse(centreX, centreY, 27, 22, 0, 0, Math.PI * 2);
+    ctx.ellipse(centreX, centreY, 20, 16, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(245, 208, 254, 0.75)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.ellipse(centreX, centreY, 15.5, 12, 0, 0, Math.PI * 2);
     ctx.stroke();
 
     // Rune glyphs riding the ring, turning slowly; each twin pair
@@ -173,8 +181,8 @@ export function drawRunePortalRings(ctx, state, camera) {
     ctx.strokeStyle = '#fdf4ff';
     for (let i = 0; i < glyphCount; i++) {
       const angle = turn + (i / glyphCount) * Math.PI * 2;
-      const glyphX = centreX + Math.cos(angle) * 27;
-      const glyphY = centreY + Math.sin(angle) * 22;
+      const glyphX = centreX + Math.cos(angle) * 20;
+      const glyphY = centreY + Math.sin(angle) * 16;
       drawRuneGlyph(ctx, glyphX, glyphY, angle + Math.PI / 2, i % 3);
     }
 
@@ -183,8 +191,8 @@ export function drawRunePortalRings(ctx, state, camera) {
     for (let i = 0; i < 6; i++) {
       const cycle = (state.now * 0.7 + i / 6 + portal.phase) % 1;
       const angle = turn * 2 + i * 1.05;
-      const sparkX = centreX + Math.cos(angle) * 16 * (1 - cycle * 0.5);
-      const sparkY = centreY - cycle * 40;
+      const sparkX = centreX + Math.cos(angle) * 11 * (1 - cycle * 0.5);
+      const sparkY = centreY - cycle * 30;
       ctx.globalAlpha = 1 - cycle;
       ctx.beginPath();
       ctx.arc(sparkX, sparkY, 2.6, 0, Math.PI * 2);
@@ -198,6 +206,7 @@ function drawRuneGlyph(ctx, x, y, angle, kind) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(angle);
+  ctx.scale(0.78, 0.78);
   ctx.lineWidth = 2.6;
   ctx.lineCap = 'round';
   ctx.beginPath();
@@ -237,17 +246,17 @@ export function drawRunePortalGlowThroughDarkness(ctx, state, camera) {
     if (centreX < -110 || centreX > VIEW.playWidth + 110) continue;
     if (centreY < -110 || centreY > VIEW.height + 110) continue;
     const pulse = 0.8 + Math.sin(state.now * 2.8 + portal.phase) * 0.2;
-    const glow = ctx.createRadialGradient(centreX, centreY, 0, centreX, centreY, 96);
-    glow.addColorStop(0, 'rgba(232, 121, 249,' + (0.42 * pulse).toFixed(3) + ')');
-    glow.addColorStop(0.45, 'rgba(168, 85, 247, 0.18)');
+    const glow = ctx.createRadialGradient(centreX, centreY, 0, centreX, centreY, 58);
+    glow.addColorStop(0, 'rgba(232, 121, 249,' + (0.20 * pulse).toFixed(3) + ')');
+    glow.addColorStop(0.45, 'rgba(168, 85, 247, 0.08)');
     glow.addColorStop(1, 'rgba(147, 51, 234, 0)');
     ctx.fillStyle = glow;
-    ctx.fillRect(centreX - 96, centreY - 96, 192, 192);
+    ctx.fillRect(centreX - 58, centreY - 58, 116, 116);
     // Bright core ring re-struck over the darkness.
-    ctx.strokeStyle = 'rgba(245, 208, 254, 0.85)';
-    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = 'rgba(245, 208, 254, 0.6)';
+    ctx.lineWidth = 2.6;
     ctx.beginPath();
-    ctx.ellipse(centreX, centreY, 27, 22, 0, 0, Math.PI * 2);
+    ctx.ellipse(centreX, centreY, 20, 16, 0, 0, Math.PI * 2);
     ctx.stroke();
   }
   ctx.restore();

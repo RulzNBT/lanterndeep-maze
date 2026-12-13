@@ -41,8 +41,8 @@ function drawHowToPlayPanel(ctx, state) {
   // of the HUD panel instead of sliding underneath it.
   const panelWidth = 780;
   const panelX = (VIEW.playWidth - panelWidth) / 2;
-  const panelY = 290;
-  const panelHeight = 254;
+  const panelY = 284;
+  const panelHeight = 262;
   ctx.fillStyle = 'rgba(13, 16, 38, 0.88)';
   ctx.fillRect(panelX, panelY, panelWidth, panelHeight);
   ctx.strokeStyle = 'rgba(255, 217, 138, 0.55)';
@@ -57,11 +57,12 @@ function drawHowToPlayPanel(ctx, state) {
     ['Tools', 'SPACE chalk · C compass arc to the gate'],
     ['Rune portals', 'Magenta rings fold the dark — step in, step out far away'],
     ['Sunken relics', 'Gold diamonds in dead ends: bonus oil, better rank'],
+    ['Shifting stones', 'Cracked amber walls grind open — timed shortcuts'],
     ['Oil', 'Empty oil dims and slows you — the run goes on'],
   ];
   ctx.textBaseline = 'middle';
   rows.forEach((row, index) => {
-    const rowY = panelY + 27 + index * 30;
+    const rowY = panelY + 24 + index * 27;
     ctx.textAlign = 'right';
     ctx.fillStyle = '#ffd98a';
     ctx.font = '800 20px system-ui, sans-serif';

@@ -1,7 +1,7 @@
-// World renderer: stone walls with bevelled highlights, textured
-// floors, the teal exit gate, barred locked doors, pickups, wisps,
-// the hooded lantern-bearer, particles, then darkness, beacon, and
-// the side panel on top.
+// World renderer: connected stone masonry with continuous brick
+// courses, worn slab floors, shifting stones, the teal exit gate,
+// barred locked doors, pickups, wisps, the hooded lantern-bearer,
+// particles, then soft darkness, beacon, and the side panel.
 import { VIEW, computeCamera } from './game-state.js';
 import { biomePaletteForLevel } from './level-definitions.js';
 import { hashTileCoordinates } from './seeded-random.js';
@@ -10,11 +10,13 @@ import {
   drawExitBeacon,
   drawLanternDarkness,
   drawWarmLanternGlow,
+  drawWarmLanternVignette,
 } from './lantern-lighting.js';
 import { drawParchmentMinimap } from './minimap.js';
 import { drawHeadsUpDisplay } from './hud.js';
 import { drawRunePortalGlowThroughDarkness, drawRunePortalRings } from './rune-portals.js';
 import { drawSunkenRelics } from './sunken-relics.js';
+import { drawShiftingStones } from './shifting-stones.js';
 
 export function renderGameFrame(ctx, state) {
   const camera = computeCamera(state);
@@ -30,6 +32,7 @@ export function renderGameFrame(ctx, state) {
   ctx.fillRect(0, 0, VIEW.playWidth, VIEW.height);
 
   drawMazeTiles(ctx, state, camera);
+  drawShiftingStones(ctx, state, camera);
   drawRunePortalRings(ctx, state, camera);
   drawChalkMarks(ctx, state, camera);
   drawExitGate(ctx, state, camera);
@@ -41,6 +44,7 @@ export function renderGameFrame(ctx, state) {
   drawParticles(ctx, state, camera);
   drawWarmLanternGlow(ctx, state);
   drawLanternDarkness(ctx, state);
+  drawWarmLanternVignette(ctx, state);
   drawWallTorches(ctx, state, camera);
   drawRunePortalGlowThroughDarkness(ctx, state, camera);
   drawExitBeacon(ctx, state);
@@ -65,6 +69,10 @@ function tileScreenPosition(camera, tileX, tileY) {
   };
 }
 
+// The maze is drawn in two passes — stone-slab floors first, then
+// the connected masonry over them — so wall shadows fall on the
+// corridor and neighbouring wall tiles merge into one stone mass
+// instead of floating as separate blocks.
 function drawMazeTiles(ctx, state, camera) {
   const maze = state.maze;
   const palette = biomePaletteForLevel(state.levelIndex);
@@ -77,237 +85,424 @@ function drawMazeTiles(ctx, state, camera) {
 
   for (let y = minY; y <= maxY; y++) {
     for (let x = minX; x <= maxX; x++) {
+      if (maze.tiles[y][x] !== 0) continue;
       const pos = tileScreenPosition(camera, x, y);
-      if (maze.tiles[y][x] === 1) {
-        drawStoneWallTile(ctx, maze, palette, biome, x, y, pos.x, pos.y, size);
-      } else {
-        drawStoneFloorTile(ctx, palette, biome, x, y, pos.x, pos.y, size);
-      }
+      drawStoneSlabFloorTile(ctx, maze, palette, biome, x, y, pos.x, pos.y, size);
+    }
+  }
+  for (let y = minY; y <= maxY; y++) {
+    for (let x = minX; x <= maxX; x++) {
+      if (maze.tiles[y][x] !== 1) continue;
+      const pos = tileScreenPosition(camera, x, y);
+      drawConnectedMasonryWallTile(ctx, maze, palette, biome, x, y, pos.x, pos.y, size);
     }
   }
 }
 
-// Corridor floor stays near-black and quiet: flat biome floor colour,
-// a whisper of per-tile variation, and grid/crack detail thinned by
-// roughly a third so the bright wall tops carry the maze structure
-// when the frame is shrunk to a contact sheet.
-function drawStoneFloorTile(ctx, palette, biome, tileX, tileY, x, y, size) {
-  const variation = hashTileCoordinates(tileX, tileY, 3);
+function isWallAt(maze, x, y) {
+  return x < 0 || y < 0 || x >= maze.width || y >= maze.height || maze.tiles[y][x] === 1;
+}
+
+// Corridor floor as worn stone slabs: four slabs per tile with
+// global seams, per-slab value shifts, speckle, rubble, and cracks.
+// The base stays deep and dark against the bright masonry, but the
+// surface is visibly stone everywhere — never a black void.
+function drawStoneSlabFloorTile(ctx, maze, palette, biome, tileX, tileY, x, y, size) {
   ctx.fillStyle = palette.floor;
   ctx.fillRect(x, y, size, size);
-  if (variation > 0.5) {
-    ctx.fillStyle = 'rgba(' + palette.wallTopRgb + ', 0.05)';
-    ctx.fillRect(x, y, size, size);
-  }
-  ctx.strokeStyle = 'rgba(' + palette.wallTopRgb + ', 0.17)';
-  ctx.lineWidth = 1;
-  ctx.strokeRect(x + 0.5, y + 0.5, size - 1, size - 1);
 
-  // Two faint speckles and the odd hairline crack, both subdued.
-  ctx.fillStyle = 'rgba(' + palette.wallTopRgb + ', 0.20)';
-  for (let i = 0; i < 2; i++) {
-    const sx = x + 8 + hashTileCoordinates(tileX, tileY, 10 + i) * (size - 16);
-    const sy = y + 8 + hashTileCoordinates(tileX, tileY, 20 + i) * (size - 16);
-    ctx.fillRect(sx, sy, 2.2, 2.2);
+  const slab = size / 2;
+  for (let slabY = 0; slabY < 2; slabY++) {
+    for (let slabX = 0; slabX < 2; slabX++) {
+      const variation = hashTileCoordinates(tileX * 2 + slabX, tileY * 2 + slabY, 3);
+      if (variation > 0.62) {
+        ctx.fillStyle = 'rgba(' + palette.wallTopRgb + ', 0.10)';
+        ctx.fillRect(x + slabX * slab, y + slabY * slab, slab, slab);
+      } else if (variation < 0.3) {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.16)';
+        ctx.fillRect(x + slabX * slab, y + slabY * slab, slab, slab);
+      }
+    }
   }
-  if (variation > 0.78) {
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.36)';
-    ctx.lineWidth = 1.1;
+
+  // Slab seams run on global coordinates, so the floor grid is
+  // continuous across tiles: dark joint, faint lit arris below it.
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+  ctx.fillRect(x + slab - 1, y, 2, size);
+  ctx.fillRect(x, y + slab - 1, size, 2);
+  ctx.fillRect(x - 1, y, 2, size);
+  ctx.fillRect(x, y - 1, size, 2);
+  ctx.fillStyle = 'rgba(' + palette.wallTopRgb + ', 0.13)';
+  ctx.fillRect(x + slab + 1, y, 1.5, size);
+  ctx.fillRect(x, y + slab + 1, size, 1.5);
+
+  // Speckle and grit scattered deterministically over the slabs.
+  for (let i = 0; i < 6; i++) {
+    const sx = x + 5 + hashTileCoordinates(tileX, tileY, 10 + i) * (size - 10);
+    const sy = y + 5 + hashTileCoordinates(tileX, tileY, 20 + i) * (size - 10);
+    ctx.fillStyle = i % 2 === 0
+      ? 'rgba(' + palette.wallTopRgb + ', 0.28)'
+      : 'rgba(0, 0, 0, 0.35)';
+    ctx.fillRect(sx, sy, 2.4, 2.4);
+  }
+
+  // Rubble: small fallen chips clustered in some corridor tiles.
+  if (hashTileCoordinates(tileX, tileY, 31) > 0.76) {
+    for (let i = 0; i < 4; i++) {
+      const rubbleX = x + 10 + hashTileCoordinates(tileX, tileY, 32 + i) * (size - 20);
+      const rubbleY = y + 10 + hashTileCoordinates(tileX, tileY, 36 + i) * (size - 20);
+      const reach = 2.5 + hashTileCoordinates(tileX, tileY, 40 + i) * 3;
+      ctx.fillStyle = 'rgba(' + palette.wallTopRgb + ', 0.26)';
+      ctx.beginPath();
+      ctx.moveTo(rubbleX - reach, rubbleY + reach * 0.5);
+      ctx.lineTo(rubbleX - reach * 0.3, rubbleY - reach * 0.6);
+      ctx.lineTo(rubbleX + reach, rubbleY - reach * 0.2);
+      ctx.lineTo(rubbleX + reach * 0.6, rubbleY + reach * 0.6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+      ctx.fillRect(rubbleX - reach, rubbleY + reach * 0.7, reach * 1.8, 2);
+    }
+  }
+
+  // Hairline cracks wandering across the slabs.
+  if (hashTileCoordinates(tileX, tileY, 44) > 0.62) {
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.5)';
+    ctx.lineWidth = 1.6;
     ctx.beginPath();
-    const startX = x + 10 + variation * 24;
-    ctx.moveTo(startX, y + 10);
-    ctx.lineTo(startX + 10, y + 28);
-    ctx.lineTo(startX + 4, y + size - 12);
+    let crackX = x + 8 + hashTileCoordinates(tileX, tileY, 45) * 20;
+    ctx.moveTo(crackX, y + 6);
+    crackX += 12;
+    ctx.lineTo(crackX, y + 24);
+    crackX -= 8;
+    ctx.lineTo(crackX, y + 42);
+    ctx.lineTo(crackX + 10, y + size - 7);
     ctx.stroke();
   }
 
   drawFloorBiomeDetail(ctx, palette, biome, tileX, tileY, x, y, size);
+  drawWallShadowOnFloor(ctx, maze, tileX, tileY, x, y, size);
 }
 
-// Coordinate-hashed micro-detail per biome. Every mark is a whisper
-// of alpha over the unchanged base colours, so the wall-top vs
-// floor luminance gap — and corridor readability shrunk to a
-// contact sheet — stays exactly where it was.
+// The masonry throws a soft shadow into the corridor: deepest under
+// a wall to the north (below its front face), a thinner shade along
+// a wall to the west. This is what seats the walls on the floor.
+function drawWallShadowOnFloor(ctx, maze, tileX, tileY, x, y, size) {
+  if (isWallAt(maze, tileX, tileY - 1)) {
+    const shadow = ctx.createLinearGradient(0, y, 0, y + 24);
+    shadow.addColorStop(0, 'rgba(0, 0, 0, 0.52)');
+    shadow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = shadow;
+    ctx.fillRect(x, y, size, 24);
+  }
+  if (isWallAt(maze, tileX - 1, tileY)) {
+    const shadow = ctx.createLinearGradient(x, 0, x + 15, 0);
+    shadow.addColorStop(0, 'rgba(0, 0, 0, 0.36)');
+    shadow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = shadow;
+    ctx.fillRect(x, y, 15, size);
+  }
+}
+
+// Per-biome floor dressing, strong enough to read as place, quiet
+// enough to keep the corridor darker than the masonry: pale seams
+// and dust in the slate halls, puddles and moss in the sunken
+// gallery, crystal veins and shards in the violet deep.
 function drawFloorBiomeDetail(ctx, palette, biome, tileX, tileY, x, y, size) {
   if (biome === 0) {
-    // Pale stone seams: one light joint line across some slabs.
-    if (hashTileCoordinates(tileX, tileY, 51) <= 0.45) return;
-    const offset = 14 + hashTileCoordinates(tileX, tileY, 52) * (size - 28);
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.10)';
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    if (hashTileCoordinates(tileX, tileY, 53) > 0.5) {
-      ctx.moveTo(x + 6, y + offset);
-      ctx.lineTo(x + size - 6, y + offset);
-    } else {
-      ctx.moveTo(x + offset, y + 6);
-      ctx.lineTo(x + offset, y + size - 6);
-    }
-    ctx.stroke();
-  } else if (biome === 1) {
-    // Standing water and moss in the sunken halls.
-    if (hashTileCoordinates(tileX, tileY, 55) > 0.52) {
-      const puddleX = x + 16 + hashTileCoordinates(tileX, tileY, 56) * (size - 32);
-      const puddleY = y + 16 + hashTileCoordinates(tileX, tileY, 57) * (size - 32);
-      ctx.fillStyle = 'rgba(' + palette.accentRgb + ', 0.10)';
+    if (hashTileCoordinates(tileX, tileY, 51) > 0.5) {
+      const offset = 12 + hashTileCoordinates(tileX, tileY, 52) * (size - 24);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.13)';
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.ellipse(puddleX, puddleY, 13, 7, 0.4, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(153, 246, 228, 0.16)';
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.ellipse(puddleX, puddleY, 13, 7, 0.4, Math.PI * 1.05, Math.PI * 1.75);
+      if (hashTileCoordinates(tileX, tileY, 53) > 0.5) {
+        ctx.moveTo(x + 5, y + offset);
+        ctx.lineTo(x + size - 5, y + offset);
+      } else {
+        ctx.moveTo(x + offset, y + 5);
+        ctx.lineTo(x + offset, y + size - 5);
+      }
       ctx.stroke();
     }
-    if (hashTileCoordinates(tileX, tileY, 58) > 0.55) {
-      ctx.fillStyle = 'rgba(45, 212, 191, 0.17)';
-      for (let i = 0; i < 3; i++) {
-        const mossX = x + 7 + hashTileCoordinates(tileX, tileY, 60 + i) * 18;
-        const mossY = y + size - 9 - hashTileCoordinates(tileX, tileY, 64 + i) * 12;
+    if (hashTileCoordinates(tileX, tileY, 54) > 0.66) {
+      ctx.fillStyle = 'rgba(226, 214, 184, 0.13)';
+      ctx.beginPath();
+      ctx.ellipse(
+        x + 18 + hashTileCoordinates(tileX, tileY, 55) * (size - 36),
+        y + 18 + hashTileCoordinates(tileX, tileY, 56) * (size - 36),
+        15, 8, 0.5, 0, Math.PI * 2
+      );
+      ctx.fill();
+    }
+  } else if (biome === 1) {
+    if (hashTileCoordinates(tileX, tileY, 57) > 0.56) {
+      const puddleX = x + 18 + hashTileCoordinates(tileX, tileY, 58) * (size - 36);
+      const puddleY = y + 18 + hashTileCoordinates(tileX, tileY, 59) * (size - 36);
+      ctx.fillStyle = 'rgba(' + palette.accentRgb + ', 0.23)';
+      ctx.beginPath();
+      ctx.ellipse(puddleX, puddleY, 17, 9.5, 0.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(153, 246, 228, 0.34)';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.ellipse(puddleX, puddleY, 17, 9.5, 0.4, Math.PI * 1.02, Math.PI * 1.78);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(220, 252, 245, 0.5)';
+      ctx.fillRect(puddleX - 7, puddleY - 3, 9, 2);
+    }
+    if (hashTileCoordinates(tileX, tileY, 60) > 0.45) {
+      for (let i = 0; i < 5; i++) {
+        const mossX = x + 6 + hashTileCoordinates(tileX, tileY, 61 + i) * 24;
+        const mossY = y + size - 7 - hashTileCoordinates(tileX, tileY, 66 + i) * 16;
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(34, 150, 110, 0.4)' : 'rgba(45, 212, 191, 0.3)';
         ctx.beginPath();
-        ctx.arc(mossX, mossY, 2.4, 0, Math.PI * 2);
+        ctx.arc(mossX, mossY, 3.2, 0, Math.PI * 2);
         ctx.fill();
       }
     }
   } else {
-    // Hairline crystal veins threading the obsidian floor.
-    if (hashTileCoordinates(tileX, tileY, 67) <= 0.48) return;
-    const veinX = x + 10 + hashTileCoordinates(tileX, tileY, 68) * 20;
-    const jointX = veinX + 12 + hashTileCoordinates(tileX, tileY, 69) * 14;
-    const jointY = y + 22 + hashTileCoordinates(tileX, tileY, 70) * 18;
-    ctx.strokeStyle = 'rgba(' + palette.accentRgb + ', 0.22)';
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.moveTo(veinX, y + 8);
-    ctx.lineTo(jointX, jointY);
-    ctx.lineTo(jointX + 8, y + size - 9);
-    ctx.stroke();
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.38)';
-    ctx.beginPath();
-    ctx.arc(jointX, jointY, 1.3, 0, Math.PI * 2);
-    ctx.fill();
+    if (hashTileCoordinates(tileX, tileY, 71) > 0.42) {
+      const veinX = x + 10 + hashTileCoordinates(tileX, tileY, 72) * 20;
+      const jointX = veinX + 14 + hashTileCoordinates(tileX, tileY, 73) * 14;
+      const jointY = y + 22 + hashTileCoordinates(tileX, tileY, 74) * 18;
+      ctx.strokeStyle = 'rgba(' + palette.accentRgb + ', 0.36)';
+      ctx.lineWidth = 1.9;
+      ctx.beginPath();
+      ctx.moveTo(veinX, y + 7);
+      ctx.lineTo(jointX, jointY);
+      ctx.lineTo(jointX + 9, y + size - 8);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+      ctx.beginPath();
+      ctx.arc(jointX, jointY, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (hashTileCoordinates(tileX, tileY, 75) > 0.8) {
+      // A crystal shard cluster sprouting from a slab seam.
+      const shardX = x + 16 + hashTileCoordinates(tileX, tileY, 76) * (size - 32);
+      const shardY = y + size - 12;
+      ctx.fillStyle = 'rgba(' + palette.accentRgb + ', 0.45)';
+      for (const lean of [-5, 0, 5]) {
+        ctx.beginPath();
+        ctx.moveTo(shardX + lean - 2.4, shardY);
+        ctx.lineTo(shardX + lean * 1.4, shardY - 15 + Math.abs(lean));
+        ctx.lineTo(shardX + lean + 2.4, shardY);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
+      ctx.fillRect(shardX - 1, shardY - 17, 2, 7);
+    }
   }
 }
 
-// A wall tile is a raised block: bright top face over a darker front
-// face. The top face is the lightest large surface in the frame and
-// the floor the darkest, so corridors trace themselves in negative
-// space even at thumbnail size, in every biome.
-function drawStoneWallTile(ctx, maze, palette, biome, tileX, tileY, x, y, size) {
+// One tile of connected masonry. The top face fills the whole tile
+// and brick courses run on global coordinates, so adjacent wall
+// tiles read as a single stone mass with continuous courses — no
+// inset, no gap, no floating blocks. Only edges that face open
+// floor get a rim: a lit lip to the north, a shaded side to the
+// east, and a true front face with its own brickwork to the south,
+// which is what gives the maze its depth.
+function drawConnectedMasonryWallTile(ctx, maze, palette, biome, tileX, tileY, x, y, size) {
+  const wallNorth = isWallAt(maze, tileX, tileY - 1);
+  const wallSouth = isWallAt(maze, tileX, tileY + 1);
+  const wallWest = isWallAt(maze, tileX - 1, tileY);
+  const wallEast = isWallAt(maze, tileX + 1, tileY);
+  const frontHeight = wallSouth ? 0 : 16;
+  const topHeight = size - frontHeight;
   const variation = hashTileCoordinates(tileX, tileY, 7);
-  const frontHeight = 15;
 
-  // Front face fills the tile; the top face sits inset above it.
-  ctx.fillStyle = palette.wallFront;
-  ctx.fillRect(x, y, size, size);
-
-  const inset = 3;
   ctx.fillStyle = palette.wallTop;
-  ctx.fillRect(x + inset, y + inset, size - inset * 2, size - frontHeight - inset);
-  // Slight per-block value shift keeps big wall masses from banding.
-  if (variation > 0.55) {
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.07)';
-    ctx.fillRect(x + inset, y + inset, size - inset * 2, size - frontHeight - inset);
+  ctx.fillRect(x, y, size, size);
+  if (variation > 0.58) {
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+    ctx.fillRect(x, y, size, topHeight);
   } else if (variation < 0.3) {
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.08)';
-    ctx.fillRect(x + inset, y + inset, size - inset * 2, size - frontHeight - inset);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.10)';
+    ctx.fillRect(x, y, size, topHeight);
   }
 
-  // Bevel: lit top/left rim, shadowed right rim and the seam where
-  // the top face drops to the front face.
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.42)';
-  ctx.fillRect(x + inset, y + inset, size - inset * 2, 4);
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.20)';
-  ctx.fillRect(x + inset, y + inset, 4, size - frontHeight - inset);
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
-  ctx.fillRect(x + size - inset - 4, y + inset, 4, size - frontHeight - inset);
-  ctx.fillRect(x + inset, y + size - frontHeight - 3, size - inset * 2, 3);
+  drawMasonryBrickCourses(ctx, tileX, tileY, x, y, size, topHeight);
+  drawWallStoneTexture(ctx, palette, tileX, tileY, x, y, size, topHeight);
+  drawWallBiomeDetail(ctx, palette, biome, tileX, tileY, x, y, size, topHeight);
 
-  // One offset brick seam on the front face only.
-  ctx.strokeStyle = 'rgba(0, 0, 0, 0.34)';
-  ctx.lineWidth = 1.6;
-  const seamX = x + size * (0.3 + hashTileCoordinates(tileX, tileY, 9) * 0.4);
-  ctx.beginPath();
-  ctx.moveTo(seamX, y + size - frontHeight);
-  ctx.lineTo(seamX, y + size - 2);
-  ctx.stroke();
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.30)';
-  ctx.fillRect(x, y + size - 3, size, 3);
+  // South front face: darker brickwork dropping to the corridor,
+  // with a shadow seam under the top face and a dark foot.
+  if (frontHeight > 0) {
+    const frontY = y + topHeight;
+    const frontGradient = ctx.createLinearGradient(0, frontY, 0, y + size);
+    frontGradient.addColorStop(0, palette.wallFront);
+    frontGradient.addColorStop(1, 'rgba(0, 0, 0, 0.55)');
+    ctx.fillStyle = palette.wallFront;
+    ctx.fillRect(x, frontY, size, frontHeight);
+    ctx.fillStyle = frontGradient;
+    ctx.fillRect(x, frontY, size, frontHeight);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+    ctx.fillRect(x, frontY, size, 3);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.34)';
+    ctx.fillRect(x, frontY - 2.5, size, 2.5);
+    // Front-face joints on the same global brick grid.
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.42)';
+    ctx.lineWidth = 2;
+    const jointOffset = ((tileY * 4 + 3) % 2) * 16;
+    for (let jointX = jointOffset; jointX <= size; jointX += 32) {
+      ctx.beginPath();
+      ctx.moveTo(x + jointX, frontY + 3);
+      ctx.lineTo(x + jointX, y + size - 2);
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+    ctx.fillRect(x, y + size - 3, size, 3);
+  }
 
-  drawWallBiomeDetail(ctx, palette, biome, tileX, tileY, x, y, size, inset, frontHeight);
-
-  // A lit lip where the wall meets open floor below.
-  if (tileY + 1 < maze.height && maze.tiles[tileY + 1][tileX] === 0) {
-    ctx.fillStyle = 'rgba(' + palette.wallTopRgb + ', 0.55)';
+  // Exposed rims. Edges against more masonry get nothing at all —
+  // that silence is what makes the mass continuous.
+  if (!wallNorth) {
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+    ctx.fillRect(x, y, size, 4);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+    ctx.fillRect(x, y + 4, size, 2);
+  }
+  if (!wallWest) {
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+    ctx.fillRect(x, y, 5, topHeight);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+    ctx.fillRect(x, y, 2, size);
+  }
+  if (!wallEast) {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
+    ctx.fillRect(x + size - 6, y, 6, topHeight);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+    ctx.fillRect(x + size - 2, y, 2, size);
+  }
+  if (!wallSouth) {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
     ctx.fillRect(x, y + size - 2, size, 2);
   }
 }
 
-// Wall-top micro-detail per biome, same whisper-alpha rule as the
-// floor: seams in the slate halls, moss and damp in the sunken
-// gallery, crystal veins in the violet deep. The bright top face
-// keeps its exact base colour underneath.
-function drawWallBiomeDetail(ctx, palette, biome, tileX, tileY, x, y, size, inset, frontHeight) {
-  const topWidth = size - inset * 2;
-  const topHeight = size - frontHeight - inset;
+// Brick courses on global coordinates: 16px courses with staggered
+// 32px joints, identical in every tile, so the pattern flows across
+// tile boundaries through the whole wall mass.
+function drawMasonryBrickCourses(ctx, tileX, tileY, x, y, size, topHeight) {
+  const courseHeight = 16;
+  for (let course = 0; course * courseHeight < topHeight; course++) {
+    const courseY = y + course * courseHeight;
+    if (course > 0) {
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.30)';
+      ctx.fillRect(x, courseY - 1, size, 2);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.13)';
+      ctx.fillRect(x, courseY + 1, size, 1.5);
+    }
+    const globalCourse = tileY * (size / courseHeight) + course;
+    const jointOffset = (globalCourse % 2) * 16;
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.26)';
+    for (let jointX = jointOffset; jointX < size; jointX += 32) {
+      if (jointX === 0) continue;
+      ctx.fillRect(x + jointX - 1, courseY + 1, 2, courseHeight - 2);
+    }
+    // One brick in some courses catches the light differently.
+    const litBrick = hashTileCoordinates(tileX, tileY, 90 + course);
+    if (litBrick > 0.55) {
+      const brickX = jointOffset + (litBrick > 0.8 ? 32 : 0);
+      if (brickX < size) {
+        ctx.fillStyle = litBrick > 0.8
+          ? 'rgba(255, 255, 255, 0.09)'
+          : 'rgba(0, 0, 0, 0.09)';
+        ctx.fillRect(x + brickX, courseY, Math.min(32, size - brickX), courseHeight);
+      }
+    }
+  }
+}
+
+// Deterministic stone grain over the masonry: speckle, the odd
+// crack, and a chipped corner now and then — texture that survives
+// shrinking because it is contrast, not detail density.
+function drawWallStoneTexture(ctx, palette, tileX, tileY, x, y, size, topHeight) {
+  for (let i = 0; i < 5; i++) {
+    const sx = x + 6 + hashTileCoordinates(tileX, tileY, 100 + i) * (size - 12);
+    const sy = y + 5 + hashTileCoordinates(tileX, tileY, 106 + i) * Math.max(8, topHeight - 10);
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255, 255, 255, 0.20)' : 'rgba(0, 0, 0, 0.24)';
+    ctx.fillRect(sx, sy, 2.6, 2.6);
+  }
+  if (hashTileCoordinates(tileX, tileY, 112) > 0.72) {
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.42)';
+    ctx.lineWidth = 1.7;
+    ctx.beginPath();
+    let crackX = x + 12 + hashTileCoordinates(tileX, tileY, 113) * 30;
+    ctx.moveTo(crackX, y + 4);
+    crackX -= 8;
+    ctx.lineTo(crackX, y + topHeight * 0.45);
+    crackX += 11;
+    ctx.lineTo(crackX, y + topHeight - 5);
+    ctx.stroke();
+  }
+  if (hashTileCoordinates(tileX, tileY, 114) > 0.8) {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+    ctx.beginPath();
+    ctx.moveTo(x + size, y);
+    ctx.lineTo(x + size - 13, y);
+    ctx.lineTo(x + size, y + 11);
+    ctx.closePath();
+    ctx.fill();
+  }
+}
+
+// Wall-top dressing per biome over the connected masonry: pale
+// seams in the slate halls, moss and damp in the sunken gallery,
+// crystal veins in the violet deep.
+function drawWallBiomeDetail(ctx, palette, biome, tileX, tileY, x, y, size, topHeight) {
   if (biome === 0) {
-    if (hashTileCoordinates(tileX, tileY, 71) <= 0.4) return;
-    const seamOffset = 12 + hashTileCoordinates(tileX, tileY, 72) * (topWidth - 24);
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
-    ctx.lineWidth = 1.5;
+    if (hashTileCoordinates(tileX, tileY, 71) <= 0.45) return;
+    const seamOffset = 14 + hashTileCoordinates(tileX, tileY, 72) * (size - 28);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+    ctx.lineWidth = 1.6;
     ctx.beginPath();
     if (hashTileCoordinates(tileX, tileY, 73) > 0.5) {
-      ctx.moveTo(x + inset + seamOffset, y + inset + 3);
-      ctx.lineTo(x + inset + seamOffset, y + inset + topHeight - 3);
+      ctx.moveTo(x + seamOffset, y + 4);
+      ctx.lineTo(x + seamOffset, y + topHeight - 4);
     } else {
-      const seamY = y + inset + 8 + hashTileCoordinates(tileX, tileY, 74) * (topHeight - 16);
-      ctx.moveTo(x + inset + 3, seamY);
-      ctx.lineTo(x + inset + topWidth - 3, seamY);
+      const seamY = y + 10 + hashTileCoordinates(tileX, tileY, 74) * Math.max(8, topHeight - 20);
+      ctx.moveTo(x + 4, seamY);
+      ctx.lineTo(x + size - 4, seamY);
     }
     ctx.stroke();
   } else if (biome === 1) {
-    if (hashTileCoordinates(tileX, tileY, 75) > 0.45) {
-      // Moss creeping over one corner of the cap.
-      const cornerX = hashTileCoordinates(tileX, tileY, 76) > 0.5 ? x + size - inset - 8 : x + inset + 8;
-      ctx.fillStyle = 'rgba(22, 101, 52, 0.30)';
-      for (let i = 0; i < 4; i++) {
-        const mossX = cornerX + (hashTileCoordinates(tileX, tileY, 77 + i) - 0.5) * 16;
-        const mossY = y + inset + 5 + hashTileCoordinates(tileX, tileY, 81 + i) * 14;
+    if (hashTileCoordinates(tileX, tileY, 75) > 0.42) {
+      const cornerX = hashTileCoordinates(tileX, tileY, 76) > 0.5 ? x + size - 10 : x + 10;
+      for (let i = 0; i < 5; i++) {
+        const mossX = cornerX + (hashTileCoordinates(tileX, tileY, 77 + i) - 0.5) * 20;
+        const mossY = y + 6 + hashTileCoordinates(tileX, tileY, 82 + i) * 16;
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(22, 101, 52, 0.38)' : 'rgba(45, 212, 191, 0.26)';
         ctx.beginPath();
-        ctx.arc(mossX, mossY, 2.6, 0, Math.PI * 2);
+        ctx.arc(mossX, mossY, 3.1, 0, Math.PI * 2);
         ctx.fill();
       }
-      ctx.fillStyle = 'rgba(45, 212, 191, 0.20)';
-      ctx.beginPath();
-      ctx.arc(cornerX, y + inset + 9, 2, 0, Math.PI * 2);
-      ctx.fill();
     }
-    if (hashTileCoordinates(tileX, tileY, 85) > 0.55) {
-      // A damp streak weeping down the front face.
-      const streakX = x + 10 + hashTileCoordinates(tileX, tileY, 86) * (size - 20);
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.16)';
-      ctx.fillRect(streakX, y + size - frontHeight, 3, frontHeight - 3);
+    if (hashTileCoordinates(tileX, tileY, 87) > 0.55 && topHeight < size) {
+      const streakX = x + 10 + hashTileCoordinates(tileX, tileY, 88) * (size - 20);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+      ctx.fillRect(streakX, y + topHeight, 3.5, size - topHeight - 3);
     }
   } else {
-    if (hashTileCoordinates(tileX, tileY, 87) <= 0.42) return;
-    const veinX = x + inset + 8 + hashTileCoordinates(tileX, tileY, 88) * 18;
-    const jointX = veinX + 14 + hashTileCoordinates(tileX, tileY, 89) * 16;
-    const jointY = y + inset + 12 + hashTileCoordinates(tileX, tileY, 90) * (topHeight - 22);
-    ctx.strokeStyle = 'rgba(' + palette.accentRgb + ', 0.34)';
-    ctx.lineWidth = 1.6;
+    if (hashTileCoordinates(tileX, tileY, 87) <= 0.45) return;
+    const veinX = x + 10 + hashTileCoordinates(tileX, tileY, 88) * 20;
+    const jointX = veinX + 16 + hashTileCoordinates(tileX, tileY, 89) * 16;
+    const jointY = y + 14 + hashTileCoordinates(tileX, tileY, 90) * Math.max(8, topHeight - 26);
+    ctx.strokeStyle = 'rgba(' + palette.accentRgb + ', 0.4)';
+    ctx.lineWidth = 1.9;
     ctx.beginPath();
-    ctx.moveTo(veinX, y + inset + 4);
+    ctx.moveTo(veinX, y + 4);
     ctx.lineTo(jointX, jointY);
-    ctx.lineTo(jointX + 10, y + inset + topHeight - 4);
+    ctx.lineTo(jointX + 10, y + topHeight - 4);
     ctx.stroke();
-    if (hashTileCoordinates(tileX, tileY, 91) > 0.6) {
-      // A tiny crystal diamond where the vein forks.
-      ctx.fillStyle = 'rgba(' + palette.accentRgb + ', 0.50)';
+    if (hashTileCoordinates(tileX, tileY, 91) > 0.58) {
+      ctx.fillStyle = 'rgba(' + palette.accentRgb + ', 0.6)';
       ctx.beginPath();
-      ctx.moveTo(jointX, jointY - 5);
-      ctx.lineTo(jointX + 3.5, jointY);
-      ctx.lineTo(jointX, jointY + 5);
-      ctx.lineTo(jointX - 3.5, jointY);
+      ctx.moveTo(jointX, jointY - 6);
+      ctx.lineTo(jointX + 4, jointY);
+      ctx.lineTo(jointX, jointY + 6);
+      ctx.lineTo(jointX - 4, jointY);
       ctx.closePath();
       ctx.fill();
     }
@@ -336,9 +531,9 @@ function drawWallTorches(ctx, state, camera) {
       const cy = pos.y + size - 14;
       const flicker = 1 + Math.sin(state.now * 11 + x * 3.1 + y * 1.7) * 0.12;
       ctx.globalCompositeOperation = 'lighter';
-      const glow = ctx.createRadialGradient(cx, cy - 8, 0, cx, cy - 8, 92 * flicker);
-      glow.addColorStop(0, 'rgba(' + palette.accentRgb + ', 0.40)');
-      glow.addColorStop(0.5, 'rgba(' + palette.accentRgb + ', 0.16)');
+      const glow = ctx.createRadialGradient(cx, cy - 8, 0, cx, cy - 8, 74 * flicker);
+      glow.addColorStop(0, 'rgba(' + palette.accentRgb + ', 0.30)');
+      glow.addColorStop(0.5, 'rgba(' + palette.accentRgb + ', 0.11)');
       glow.addColorStop(1, 'rgba(' + palette.accentRgb + ', 0)');
       ctx.fillStyle = glow;
       ctx.fillRect(cx - 96, cy - 104, 192, 192);
@@ -638,6 +833,13 @@ function drawPlayer(ctx, state, camera) {
   const hemSway = player.moving ? Math.sin(player.stepPhase * 1.0) * 4 : Math.sin(state.now * 1.6) * 1.4;
   const trail = player.moving ? -Math.max(-1, Math.min(1, player.vx / 3.45)) * 7 : 0;
 
+  // The bearer is drawn a third larger than a tile's measure so
+  // the figure and lantern read instantly, even shrunk.
+  ctx.save();
+  ctx.translate(groundX, groundY + 26);
+  ctx.scale(1.32, 1.32);
+  ctx.translate(-groundX, -(groundY + 26));
+
   // Soft double shadow: wide faint pool, tighter core.
   ctx.fillStyle = 'rgba(0, 0, 0, 0.26)';
   ctx.beginPath();
@@ -783,6 +985,7 @@ function drawPlayer(ctx, state, camera) {
   ctx.fillStyle = '#2b1c0c';
   ctx.fillRect(-11, -17, 22, 5);
   ctx.fillRect(-8, 13, 16, 4);
+  ctx.restore();
   ctx.restore();
 }
 
