@@ -182,35 +182,39 @@ function markFarthestRelicRecovered(state) {
   if (farthest) farthest.taken = true;
 }
 
-// Cover: level 2 mid-run, player dead centre with a live compass
-// arc bowed to the teal gate. A shifting stone grinds ajar above
-// the bearer, both rune portals, two gold sunken relics, the brass
-// key, the barred door, oil bottles, chalk X marks, and a wisp are
-// all in frame at once, and the minimap is about half inked —
-// every system the game has, in the one image the judge sees first.
+// Cover: level 1 mid-run, the whole first maze in frame — bright
+// slate masonry, the bearer dead centre with a live compass arc
+// bowed down to the teal gate. The frame stays as calm as the
+// plain-block cover that scored best: key, barred door, bottles,
+// chalk X marks, and a wisp. The newer systems show without
+// crowding it — a shifting stone grinds ajar right of the bearer
+// with its twin shut below, two gold sunken relics wait in their
+// dead ends, and the HUD carries the RELICS counter and the
+// lantern BUILD line the later descents will fill. No rune portal
+// this shallow, so nothing magenta fights the gate for the eye.
 function stageCoverScene(state) {
-  state.upgrades = { light: 1, oil: 0, swift: 0 };
-  startLevel(state, 1);
+  startLevel(state, 0);
   const path = solutionPath(state);
-  state.player.x = 11.5;
-  state.player.y = 6.5;
+  state.player.x = 7.5;
+  state.player.y = 4.5;
   state.player.vx = 0;
   state.player.vy = 0;
   state.player.facing = 1;
-  // Ink most of the walked route plus the ground around the
-  // bearer, landing the explored map near half — earned, not done.
+  // Ink the walked route from the start through the key corridor
+  // and around the bearer, landing the explored map a little past
+  // half — earned, not done.
   const playerIndex = nearestPathIndex(state, path);
-  inkExploredAlongPath(state, path, Math.floor(playerIndex * 0.42), 1, 4242, 0.05);
+  inkExploredAlongPath(state, path, playerIndex + 6, 1, 4242, 0.12);
   inkBrush(state, Math.floor(state.player.x), Math.floor(state.player.y), 1);
-  topUpExploredBranches(state, path, playerIndex, 0.44, 5150);
-  // The shifting stone above the bearer is caught mid-grind, slab
-  // half-sunk and light in the gap; its twin below stays shut,
-  // cracked and waiting — both states of the mechanism in frame.
-  holdShiftingStoneAjar(state, 11, 4, 0.45);
+  topUpExploredBranches(state, path, playerIndex + 6, 0.5, 5150);
+  // The shifting stone east of the bearer is caught mid-grind,
+  // slab half-sunk and amber light in the gap; its twin below
+  // stays shut and cracked — both states of the mechanism.
+  holdShiftingStoneAjar(state, 9, 4, 0.45);
 
-  state.timer = 74.3;
-  state.steps = 231;
-  state.oil = 68;
+  state.timer = 58.4;
+  state.steps = 196;
+  state.oil = 72;
   state.keysHeld = 0;
   state.relicsCollected = 1;
   markFarthestRelicRecovered(state);
@@ -221,12 +225,11 @@ function stageCoverScene(state) {
   // mid-burn between the lantern and the gate.
   state.compassPulseUntil = state.now + 2.0;
 
+  state.chalkMarks.add(tileKey(3, 2));
   state.chalkMarks.add(tileKey(5, 5));
-  state.chalkMarks.add(tileKey(7, 7));
-  state.chalkMarks.add(tileKey(13, 9));
+  state.chalkMarks.add(tileKey(11, 8));
 
-  holdWispAt(state, 6, 6, 0);
-  holdWispAt(state, 7, 11, 1);
+  holdWispAt(state, 11, 5, 0);
   state.stingCooldownUntil = state.now + 30;
   state.mode = 'playing';
 }

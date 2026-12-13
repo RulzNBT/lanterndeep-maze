@@ -81,7 +81,10 @@ function drawHowToPlayPanel(ctx, state) {
 }
 
 export function drawLevelCompleteScreen(ctx, state) {
-  drawScreenVeil(ctx, 0.5);
+  // A lighter veil than the title: the biome just descended
+  // stays visible framing the panel, so the upgrade choice
+  // reads as part of the maze, not a menu pasted over it.
+  drawScreenVeil(ctx, 0.34);
   const stats = state.lastStats;
   if (stats.isFinalLevel) {
     drawRunSummaryScreen(ctx, state, stats);
@@ -409,7 +412,7 @@ function drawRankBadge(ctx, rank, centreX, centreY) {
 }
 
 function drawSummaryPanel(ctx, panelX, panelY, panelWidth, panelHeight) {
-  ctx.fillStyle = 'rgba(13, 16, 38, 0.94)';
+  ctx.fillStyle = 'rgba(13, 16, 38, 0.90)';
   ctx.fillRect(panelX, panelY, panelWidth, panelHeight);
   ctx.strokeStyle = 'rgba(94, 234, 212, 0.7)';
   ctx.lineWidth = 3;

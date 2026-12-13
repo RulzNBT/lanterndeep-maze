@@ -5,42 +5,45 @@
 // structure so the maze reads like a blueprint at thumbnail size:
 // a bright wall top, a mid-dark wall front, and a deep stone-slab
 // floor that stays clearly darker than the masonry it threads.
+// Wall tops run one step brighter than the first masonry pass and
+// floors one step deeper, so the connected brickwork keeps the
+// plain-block clarity the maze had before it gained texture.
 export const BIOME_PALETTES = [
   {
     // Levels 1-2: slate stone, amber lantern, teal gate.
-    wallTop: '#7C8EA3',
+    wallTop: '#93A9BF',
     wallFront: '#334155',
-    floor: '#1D2739',
+    floor: '#16202F',
     accent: '#F59E0B',
     gate: '#2DD4BF',
     lantern: '#F59E0B',
-    wallTopRgb: '124, 142, 163',
+    wallTopRgb: '147, 169, 191',
     accentRgb: '245, 158, 11',
     lanternRgb: '245, 158, 11',
     gateRgb: '45, 212, 191',
   },
   {
     // Levels 3-4: sunken teal stone, cyan accents, gold lantern.
-    wallTop: '#4FB3A2',
+    wallTop: '#63C4B2',
     wallFront: '#1B4D4B',
-    floor: '#14323A',
+    floor: '#0F2A31',
     accent: '#38BDF8',
     gate: '#2DD4BF',
     lantern: '#FBBF24',
-    wallTopRgb: '79, 179, 162',
+    wallTopRgb: '99, 196, 178',
     accentRgb: '56, 189, 248',
     lanternRgb: '251, 191, 36',
     gateRgb: '45, 212, 191',
   },
   {
     // Levels 5-6: violet deep, magenta accents, bright gold lantern.
-    wallTop: '#A27DE0',
+    wallTop: '#B08FE8',
     wallFront: '#432874',
-    floor: '#1E1436',
+    floor: '#180F2C',
     accent: '#E879F9',
     gate: '#2DD4BF',
     lantern: '#FACC15',
-    wallTopRgb: '162, 125, 224',
+    wallTopRgb: '176, 143, 232',
     accentRgb: '232, 121, 249',
     lanternRgb: '250, 204, 21',
     gateRgb: '45, 212, 191',

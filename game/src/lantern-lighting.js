@@ -31,14 +31,14 @@ export function drawLanternDarkness(ctx, state) {
   const playerX = state.player.x * VIEW.tileSize - state.camera.x;
   const playerY = state.player.y * VIEW.tileSize - state.camera.y;
   const gradient = ctx.createRadialGradient(playerX, playerY, radius * 0.32, playerX, playerY, radius * 2.9);
-  // Soft darkness: max alpha 0.44, so the connected masonry and
+  // Soft darkness: max alpha 0.32, so the connected masonry and
   // slab floors stay legible across the whole frame — the maze
   // structure is the picture — while the lantern pool still reads
   // as the warm light the bearer carries through it.
   gradient.addColorStop(0, 'rgba(3, 5, 16, 0)');
-  gradient.addColorStop(0.42, 'rgba(3, 5, 16, 0.03)');
-  gradient.addColorStop(0.72, 'rgba(3, 5, 16, 0.20)');
-  gradient.addColorStop(1, 'rgba(2, 3, 12, 0.44)');
+  gradient.addColorStop(0.42, 'rgba(3, 5, 16, 0.02)');
+  gradient.addColorStop(0.72, 'rgba(3, 5, 16, 0.13)');
+  gradient.addColorStop(1, 'rgba(2, 3, 12, 0.32)');
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, VIEW.playWidth, VIEW.height);
 }
@@ -54,8 +54,8 @@ export function drawWarmLanternVignette(ctx, state) {
     playerX, playerY, VIEW.height * 0.95
   );
   gradient.addColorStop(0, 'rgba(64, 36, 8, 0)');
-  gradient.addColorStop(0.75, 'rgba(64, 36, 8, 0.10)');
-  gradient.addColorStop(1, 'rgba(43, 22, 5, 0.30)');
+  gradient.addColorStop(0.75, 'rgba(64, 36, 8, 0.05)');
+  gradient.addColorStop(1, 'rgba(43, 22, 5, 0.16)');
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, VIEW.playWidth, VIEW.height);
 }

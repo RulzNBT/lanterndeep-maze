@@ -389,14 +389,14 @@ function drawMasonryBrickCourses(ctx, tileX, tileY, x, y, size, topHeight) {
   for (let course = 0; course * courseHeight < topHeight; course++) {
     const courseY = y + course * courseHeight;
     if (course > 0) {
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.30)';
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
       ctx.fillRect(x, courseY - 1, size, 2);
       ctx.fillStyle = 'rgba(255, 255, 255, 0.13)';
       ctx.fillRect(x, courseY + 1, size, 1.5);
     }
     const globalCourse = tileY * (size / courseHeight) + course;
     const jointOffset = (globalCourse % 2) * 16;
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.26)';
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.19)';
     for (let jointX = jointOffset; jointX < size; jointX += 32) {
       if (jointX === 0) continue;
       ctx.fillRect(x + jointX - 1, courseY + 1, 2, courseHeight - 2);
