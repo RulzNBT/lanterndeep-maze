@@ -4,6 +4,7 @@
 import { VIEW, formatRaceTime } from './game-state.js';
 import { LEVEL_DEFINITIONS, biomePaletteForLevel } from './level-definitions.js';
 import { RELICS_PER_LEVEL } from './sunken-relics.js';
+import { lanternBuildSummary } from './lantern-upgrades.js';
 
 export function drawHeadsUpDisplay(ctx, state) {
   const panelX = VIEW.panelX;
@@ -27,6 +28,7 @@ export function drawHeadsUpDisplay(ctx, state) {
   drawLevelAndTimer(ctx, state, centreX);
   drawOilMeter(ctx, state, panelX);
   drawToolCounts(ctx, state, panelX);
+  drawLanternBuild(ctx, state, centreX);
   drawControlHints(ctx, centreX);
 }
 
@@ -221,6 +223,16 @@ function drawMuteIcon(ctx, state, x, y) {
     ctx.arc(x + 4, y, 14, -0.9, 0.9);
   }
   ctx.stroke();
+}
+
+// The run-long build in one calm panel line — proof of the choices
+// made at earlier gates, without touching the gameplay frame.
+function drawLanternBuild(ctx, state, centreX) {
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#ffd98a';
+  ctx.font = '800 15px system-ui, sans-serif';
+  ctx.fillText('BUILD  ' + lanternBuildSummary(state.upgrades), centreX, 612);
 }
 
 function drawControlHints(ctx, centreX) {

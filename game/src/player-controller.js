@@ -6,13 +6,19 @@ import { doorAtTile, isWallTile } from './maze-generator.js';
 import { updateRunePortalTravel } from './rune-portals.js';
 import { checkSunkenRelicPickups } from './sunken-relics.js';
 import { isShiftingStonePassable, shiftingStoneAtTile } from './shifting-stones.js';
+import {
+  compassPulseSeconds,
+  moveSpeedMultiplier,
+  oilBurnMultiplier,
+} from './lantern-upgrades.js';
 
 export function updatePlayerMovement(state, input, dt, sound) {
   const player = state.player;
   const direction = readMoveDirection(state, input);
   // Hurrying is a trade: faster feet, faster-burning oil.
   const hurrying = input.isDown('ShiftLeft', 'ShiftRight') && state.oil > 0;
-  const maxSpeed = state.oil <= 0 ? 1.75 : hurrying ? 4.6 : 3.45;
+  const baseSpeed = state.oil <= 0 ? 1.75 : hurrying ? 4.6 : 3.45;
+  const maxSpeed = baseSpeed * moveSpeedMultiplier(state.upgrades);
   const acceleration = 20;
 
   player.vx += direction.x * acceleration * dt;
@@ -126,7 +132,8 @@ function isSolidTile(state, tileX, tileY) {
 
 function burnLanternOil(state, dt, hurrying) {
   if (state.oil <= 0) return;
-  const burnRate = state.level.oilDrainPerSecond * (hurrying ? 2.3 : 1);
+  const burnRate =
+    state.level.oilDrainPerSecond * (hurrying ? 2.3 : 1) * oilBurnMultiplier(state.upgrades);
   state.oil = Math.max(0, state.oil - burnRate * dt);
   if (state.oil <= 0 && !state.oilEmptyWarned) {
     state.oilEmptyWarned = true;
@@ -215,7 +222,7 @@ export function fireCompassPulse(state, sound) {
     return;
   }
   state.compassLeft--;
-  state.compassPulseUntil = state.now + 2.6;
+  state.compassPulseUntil = state.now + compassPulseSeconds(state.upgrades);
   sound.playCompassPulse();
   spawnParticleBurst(state, state.player.x, state.player.y, 'rgba(45, 212, 191, 0.95)', 22, 3);
   showMessage(state, 'The compass needle burns toward the gate.', 1.8);

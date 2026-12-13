@@ -4,6 +4,12 @@ import { LEVEL_DEFINITIONS } from './level-definitions.js';
 import { generateMazeWithSeed } from './maze-generator.js';
 import { createSeededRandom } from './seeded-random.js';
 import { createWispsForLevel } from './wisp-patrols.js';
+import {
+  compassBonusPulses,
+  createLanternUpgrades,
+  lanternBuildSummary,
+  lightRadiusMultiplier,
+} from './lantern-upgrades.js';
 
 export function createGameState() {
   return {
@@ -46,6 +52,8 @@ export function createGameState() {
     totalSteps: 0,
     oilRemainingSum: 0,
     levelsFinished: 0,
+    upgrades: createLanternUpgrades(),
+    upgradeSelection: 0,
     lastStats: null,
     statsCounted: false,
     reachedExit: false,
@@ -88,7 +96,9 @@ export function startLevel(state, levelIndex) {
   state.portalCooldownUntil = 0;
   state.chalkLeft = state.level.chalk;
   state.chalkUsed = 0;
-  state.compassLeft = state.level.compass;
+  // Swift Compass stacks grant their extra pulses on every descent,
+  // including a restarted one — the build is run-long, not per-level.
+  state.compassLeft = state.level.compass + compassBonusPulses(state.upgrades);
   state.oil = 100;
   state.oilEmptyWarned = false;
   state.timer = 0;
@@ -111,7 +121,7 @@ export function startLevel(state, levelIndex) {
 }
 
 export function lightRadiusPixels(state) {
-  const base = state.level.lightRadius;
+  const base = state.level.lightRadius * lightRadiusMultiplier(state.upgrades);
   if (state.oil <= 0) return base * 0.34;
   return base * (0.48 + 0.52 * (state.oil / 100));
 }
@@ -261,6 +271,7 @@ export function buildRunSummary(state) {
     averageOil: Math.round(averageOil),
     totalScore: state.totalScore,
     totalRelics: state.totalRelics,
+    build: lanternBuildSummary(state.upgrades),
     rank,
   };
 }

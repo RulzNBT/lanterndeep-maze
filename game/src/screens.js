@@ -2,6 +2,11 @@
 // maze so the lantern light and teal beacon stay visible behind them.
 import { VIEW, buildRunSummary, formatRaceTime } from './game-state.js';
 import { LEVEL_DEFINITIONS } from './level-definitions.js';
+import {
+  UPGRADE_DEFINITIONS,
+  upgradeEffectText,
+  upgradeStackLabel,
+} from './lantern-upgrades.js';
 
 export function drawTitleScreen(ctx, state) {
   drawScreenVeil(ctx, 0.62);
@@ -59,10 +64,11 @@ function drawHowToPlayPanel(ctx, state) {
     ['Sunken relics', 'Gold diamonds in dead ends: bonus oil, better rank'],
     ['Shifting stones', 'Cracked amber walls grind open — timed shortcuts'],
     ['Oil', 'Empty oil dims and slows you — the run goes on'],
+    ['Lantern upgrades', 'Choose 1 of 3 after every gate — choices stack'],
   ];
   ctx.textBaseline = 'middle';
   rows.forEach((row, index) => {
-    const rowY = panelY + 24 + index * 27;
+    const rowY = panelY + 22 + index * 24;
     ctx.textAlign = 'right';
     ctx.fillStyle = '#ffd98a';
     ctx.font = '800 20px system-ui, sans-serif';
@@ -75,51 +81,252 @@ function drawHowToPlayPanel(ctx, state) {
 }
 
 export function drawLevelCompleteScreen(ctx, state) {
-  drawScreenVeil(ctx, 0.58);
+  drawScreenVeil(ctx, 0.5);
   const stats = state.lastStats;
   if (stats.isFinalLevel) {
     drawRunSummaryScreen(ctx, state, stats);
     return;
   }
-  const panelWidth = 680;
+  // Between descents the bearer rebuilds the lantern: the level
+  // stats in one calm strip, then one permanent upgrade chosen
+  // from three cards. The choice stacks at later gates and is
+  // carried through every level below.
+  const panelWidth = 912;
   const panelX = (VIEW.playWidth - panelWidth) / 2;
-  const panelY = 72;
-  const panelHeight = 576;
+  const panelY = 30;
+  const panelHeight = 660;
   drawSummaryPanel(ctx, panelX, panelY, panelWidth, panelHeight);
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#5eead4';
-  ctx.font = '700 20px system-ui, sans-serif';
+  ctx.font = '700 19px system-ui, sans-serif';
   ctx.fillText(
     'LEVEL ' + (stats.levelIndex + 1) + ' OF ' + LEVEL_DEFINITIONS.length + ' COMPLETE',
     VIEW.playWidth / 2,
-    panelY + 44
+    panelY + 38
   );
   ctx.fillStyle = '#ffd98a';
-  ctx.font = '900 54px system-ui, sans-serif';
-  ctx.fillText(stats.levelName, VIEW.playWidth / 2, panelY + 98);
+  ctx.font = '900 46px system-ui, sans-serif';
+  ctx.fillText(stats.levelName, VIEW.playWidth / 2, panelY + 82);
 
-  const rows = [
-    ['Time', formatRaceTime(stats.time)],
-    ['Steps', String(stats.steps)],
-    ['Oil remaining', stats.oilLeft + '%'],
-    ['Chalk used', String(stats.chalkUsed)],
-    ['Sunken relics', stats.relics + ' / 3'],
-    ['Level score', String(stats.score)],
+  drawLevelStatStrip(ctx, stats, panelX, panelY + 122, panelWidth);
+
+  ctx.strokeStyle = 'rgba(143, 155, 214, 0.35)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(panelX + 60, panelY + 178);
+  ctx.lineTo(panelX + panelWidth - 60, panelY + 178);
+  ctx.stroke();
+
+  ctx.fillStyle = '#ffd98a';
+  ctx.font = '900 34px system-ui, sans-serif';
+  ctx.fillText('CHOOSE A LANTERN UPGRADE', VIEW.playWidth / 2, panelY + 212);
+  ctx.fillStyle = '#dbe2ff';
+  ctx.font = '600 19px system-ui, sans-serif';
+  ctx.fillText(
+    'One permanent improvement for every descent below — click a card, or press 1 · 2 · 3',
+    VIEW.playWidth / 2,
+    panelY + 244
+  );
+
+  state.buttons = UPGRADE_DEFINITIONS.map((definition, index) =>
+    drawUpgradeCard(ctx, state, definition, index, panelX + 36 + index * 286, panelY + 264)
+  );
+
+  const nextLevel = LEVEL_DEFINITIONS[stats.levelIndex + 1];
+  ctx.fillStyle = '#5eead4';
+  ctx.font = '800 20px system-ui, sans-serif';
+  ctx.fillText(
+    'Next descent: Level ' + (stats.levelIndex + 2) + ' — ' + nextLevel.name,
+    VIEW.playWidth / 2,
+    panelY + 602
+  );
+  ctx.fillStyle = '#8f9bd6';
+  ctx.font = '600 16px system-ui, sans-serif';
+  ctx.fillText(
+    'Keys & doors · Wisps · Chalk · Compass arc · Rune portals · Sunken relics · Shifting stones',
+    VIEW.playWidth / 2,
+    panelY + 632
+  );
+}
+
+function drawLevelStatStrip(ctx, stats, panelX, labelY, panelWidth) {
+  const columns = [
+    ['TIME', formatRaceTime(stats.time)],
+    ['STEPS', String(stats.steps)],
+    ['OIL LEFT', stats.oilLeft + '%'],
+    ['RELICS', stats.relics + ' / 3'],
+    ['SCORE', String(stats.score)],
   ];
-  drawStatRows(ctx, rows, panelX, panelY + 162, panelWidth);
+  const columnWidth = (panelWidth - 120) / columns.length;
+  columns.forEach((column, index) => {
+    const centreX = panelX + 60 + columnWidth * (index + 0.5);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#8f9bd6';
+    ctx.font = '700 15px system-ui, sans-serif';
+    ctx.fillText(column[0], centreX, labelY);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 30px ui-monospace, monospace';
+    ctx.fillText(column[1], centreX, labelY + 30);
+  });
+}
 
+function drawUpgradeCard(ctx, state, definition, index, cardX, cardY) {
+  const cardWidth = 268;
+  const cardHeight = 308;
   const button = {
-    id: 'next-level',
-    x: VIEW.playWidth / 2 - 180,
-    y: panelY + panelHeight - 92,
-    width: 360,
-    height: 62,
+    id: 'upgrade-' + definition.id,
+    x: cardX,
+    y: cardY,
+    width: cardWidth,
+    height: cardHeight,
   };
-  state.buttons = [button];
-  drawScreenButton(ctx, state, button, 'NEXT LEVEL →');
-  drawEnterHint(ctx, panelY + panelHeight - 14);
+  const hovered =
+    state.mouseX >= cardX &&
+    state.mouseX <= cardX + cardWidth &&
+    state.mouseY >= cardY &&
+    state.mouseY <= cardY + cardHeight;
+  const selected = hovered || state.upgradeSelection === index;
+  const stacks = state.upgrades[definition.id];
+  const centreX = cardX + cardWidth / 2;
+
+  ctx.fillStyle = selected ? 'rgba(30, 36, 72, 0.98)' : 'rgba(18, 22, 48, 0.96)';
+  ctx.fillRect(cardX, cardY, cardWidth, cardHeight);
+  ctx.strokeStyle = definition.color;
+  ctx.globalAlpha = selected ? 1 : 0.5;
+  ctx.lineWidth = selected ? 4 : 2;
+  ctx.strokeRect(cardX, cardY, cardWidth, cardHeight);
+  ctx.globalAlpha = 1;
+
+  // Number badge: the keyboard shortcut, readable at a glance.
+  ctx.beginPath();
+  ctx.arc(cardX + 30, cardY + 30, 17, 0, Math.PI * 2);
+  ctx.fillStyle = definition.color;
+  ctx.fill();
+  ctx.fillStyle = '#141830';
+  ctx.font = '900 20px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(String(index + 1), cardX + 30, cardY + 31);
+
+  drawUpgradeIcon(ctx, definition.id, centreX, cardY + 72, definition.color);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 25px system-ui, sans-serif';
+  ctx.fillText(definition.name, centreX, cardY + 134);
+  ctx.fillStyle = definition.color;
+  ctx.font = '800 21px system-ui, sans-serif';
+  ctx.fillText(definition.effect, centreX, cardY + 166);
+
+  ctx.fillStyle = '#dbe2ff';
+  ctx.font = '600 17px system-ui, sans-serif';
+  definition.lines.forEach((line, lineIndex) => {
+    ctx.fillText(line, centreX, cardY + 198 + lineIndex * 24);
+  });
+
+  // The measurable step this choice makes, then the stack pips.
+  ctx.fillStyle = '#aeb8e8';
+  ctx.font = '700 16px ui-monospace, monospace';
+  ctx.fillText(
+    upgradeEffectText(definition.id, stacks) +
+      '  →  ' +
+      upgradeEffectText(definition.id, stacks + 1).split(' ').slice(-1)[0],
+    centreX,
+    cardY + 256
+  );
+  for (let pip = 0; pip < 5; pip++) {
+    ctx.beginPath();
+    ctx.arc(centreX - 88 + pip * 20, cardY + 284, 6, 0, Math.PI * 2);
+    if (pip < stacks) {
+      ctx.fillStyle = definition.color;
+      ctx.fill();
+    } else {
+      ctx.strokeStyle = 'rgba(174, 184, 232, 0.6)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+  }
+  ctx.fillStyle = '#8f9bd6';
+  ctx.font = '700 14px system-ui, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText('OWNED ' + upgradeStackLabel(stacks), centreX + 8, cardY + 285);
+  ctx.textAlign = 'center';
+  return button;
+}
+
+function drawUpgradeIcon(ctx, upgradeId, centreX, centreY, color) {
+  ctx.save();
+  ctx.translate(centreX, centreY);
+  if (upgradeId === 'light') {
+    // A lantern with rays: wider flame, wider light.
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 3;
+    for (let ray = 0; ray < 8; ray++) {
+      const angle = (ray / 8) * Math.PI * 2 + 0.4;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(angle) * 34, Math.sin(angle) * 34);
+      ctx.lineTo(Math.cos(angle) * 44, Math.sin(angle) * 44);
+      ctx.stroke();
+    }
+    ctx.strokeRect(-17, -26, 34, 52);
+    ctx.beginPath();
+    ctx.moveTo(-10, -26);
+    ctx.lineTo(0, -38);
+    ctx.lineTo(10, -26);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, -14);
+    ctx.quadraticCurveTo(11, 2, 0, 16);
+    ctx.quadraticCurveTo(-11, 2, 0, -14);
+    ctx.fillStyle = color;
+    ctx.fill();
+  } else if (upgradeId === 'oil') {
+    // One deep amber drop.
+    ctx.beginPath();
+    ctx.moveTo(0, -40);
+    ctx.quadraticCurveTo(26, -2, 26, 14);
+    ctx.quadraticCurveTo(26, 40, 0, 40);
+    ctx.quadraticCurveTo(-26, 40, -26, 14);
+    ctx.quadraticCurveTo(-26, -2, 0, -40);
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(-9, 16, 6, 12, 0.3, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+    ctx.fill();
+  } else {
+    // A compass rose: sure needle, sure feet.
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(0, 0, 38, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.lineWidth = 3;
+    for (let tick = 0; tick < 4; tick++) {
+      const angle = (tick / 4) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(angle) * 30, Math.sin(angle) * 30);
+      ctx.lineTo(Math.cos(angle) * 38, Math.sin(angle) * 38);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.moveTo(0, -28);
+    ctx.lineTo(9, 6);
+    ctx.lineTo(-9, 6);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(0, 28);
+    ctx.lineTo(9, -6);
+    ctx.lineTo(-9, -6);
+    ctx.closePath();
+    ctx.fillStyle = '#f87171';
+    ctx.fill();
+  }
+  ctx.restore();
 }
 
 // Victory: the whole run on one screen — total time, total steps,
@@ -149,9 +356,10 @@ function drawRunSummaryScreen(ctx, state, stats) {
     ['Total steps', String(summary.totalSteps)],
     ['Average oil remaining', summary.averageOil + '%'],
     ['Sunken relics recovered', summary.totalRelics + ' / 18'],
+    ['Lantern build', summary.build],
     ['Total score', String(summary.totalScore)],
   ];
-  drawStatRows(ctx, rows, panelX, panelY + 286, panelWidth);
+  drawStatRows(ctx, rows, panelX, panelY + 278, panelWidth, 40);
 
   const button = {
     id: 'play-again',
@@ -208,9 +416,10 @@ function drawSummaryPanel(ctx, panelX, panelY, panelWidth, panelHeight) {
   ctx.strokeRect(panelX, panelY, panelWidth, panelHeight);
 }
 
-function drawStatRows(ctx, rows, panelX, firstRowY, panelWidth) {
+function drawStatRows(ctx, rows, panelX, firstRowY, panelWidth, rowStep) {
+  const step = rowStep || 46;
   rows.forEach((row, index) => {
-    const rowY = firstRowY + index * 46;
+    const rowY = firstRowY + index * step;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#aeb8e8';
@@ -218,14 +427,16 @@ function drawStatRows(ctx, rows, panelX, firstRowY, panelWidth) {
     ctx.fillText(row[0], panelX + 90, rowY);
     ctx.textAlign = 'right';
     ctx.fillStyle = '#ffffff';
-    ctx.font = '800 28px ui-monospace, monospace';
+    // Long values (the lantern build) step down a size so they
+    // never collide with their label.
+    ctx.font = row[1].length > 12 ? '800 21px ui-monospace, monospace' : '800 28px ui-monospace, monospace';
     ctx.fillText(row[1], panelX + panelWidth - 90, rowY);
     if (index < rows.length - 1) {
       ctx.strokeStyle = 'rgba(143, 155, 214, 0.28)';
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(panelX + 90, rowY + 23);
-      ctx.lineTo(panelX + panelWidth - 90, rowY + 23);
+      ctx.moveTo(panelX + 90, rowY + step / 2);
+      ctx.lineTo(panelX + panelWidth - 90, rowY + step / 2);
       ctx.stroke();
     }
   });

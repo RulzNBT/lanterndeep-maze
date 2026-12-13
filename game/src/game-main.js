@@ -10,6 +10,11 @@ import { drawLevelCompleteScreen, drawPauseOverlay, drawTitleScreen } from './sc
 import { applySceneFromUrl } from './scene-setup.js';
 import { LEVEL_DEFINITIONS } from './level-definitions.js';
 import { updateShiftingStones } from './shifting-stones.js';
+import {
+  UPGRADE_DEFINITIONS,
+  applyLanternUpgrade,
+  createLanternUpgrades,
+} from './lantern-upgrades.js';
 
 export function bootLanterndeep() {
   const canvas = document.getElementById('lanterndeep-canvas');
@@ -50,9 +55,8 @@ function handleGlobalKeys(state, input, sound) {
     beginNewDescent(state, sound);
     return;
   }
-  if (state.mode === 'complete' && input.consumePressed('Enter')) {
-    sound.resume();
-    advanceAfterComplete(state, sound);
+  if (state.mode === 'complete') {
+    handleUpgradeChoiceKeys(state, input, sound);
     return;
   }
   if (state.mode !== 'playing') return;
@@ -97,12 +101,14 @@ function handleClicks(state, input, sound) {
   sound.playButtonClick();
   if (button.id === 'start' || button.id === 'play-again') {
     beginNewDescent(state, sound);
-  } else if (button.id === 'next-level') {
-    advanceAfterComplete(state, sound);
+  } else if (button.id.startsWith('upgrade-')) {
+    chooseUpgradeAndDescend(state, sound, button.id.slice('upgrade-'.length));
   }
 }
 
 function beginNewDescent(state, sound) {
+  state.upgrades = createLanternUpgrades();
+  state.upgradeSelection = 0;
   state.totalScore = 0;
   state.totalRelics = 0;
   state.totalTime = 0;
@@ -114,11 +120,47 @@ function beginNewDescent(state, sound) {
   sound.playCompassPulse();
 }
 
-function advanceAfterComplete(state, sound) {
-  if (state.levelIndex >= LEVEL_DEFINITIONS.length - 1) {
-    beginNewDescent(state, sound);
+// On the upgrade screen: 1/2/3 choose directly, arrows or A/D move
+// the highlight, Enter confirms it. On the victory screen Enter
+// starts a fresh run, as before.
+function handleUpgradeChoiceKeys(state, input, sound) {
+  if (state.lastStats && state.lastStats.isFinalLevel) {
+    if (input.consumePressed('Enter')) {
+      sound.resume();
+      beginNewDescent(state, sound);
+    }
     return;
   }
+  const count = UPGRADE_DEFINITIONS.length;
+  if (input.consumePressed('ArrowLeft') || input.consumePressed('KeyA')) {
+    state.upgradeSelection = (state.upgradeSelection + count - 1) % count;
+    sound.playButtonClick();
+  }
+  if (input.consumePressed('ArrowRight') || input.consumePressed('KeyD')) {
+    state.upgradeSelection = (state.upgradeSelection + 1) % count;
+    sound.playButtonClick();
+  }
+  for (let index = 0; index < count; index++) {
+    if (input.consumePressed('Digit' + (index + 1))) {
+      sound.resume();
+      chooseUpgradeAndDescend(state, sound, UPGRADE_DEFINITIONS[index].id);
+      return;
+    }
+  }
+  if (input.consumePressed('Enter')) {
+    sound.resume();
+    chooseUpgradeAndDescend(state, sound, UPGRADE_DEFINITIONS[state.upgradeSelection].id);
+  }
+}
+
+// The chosen upgrade joins the run build first, then the next
+// descent starts with it already in effect (extra compass pulses
+// included, via startLevel).
+function chooseUpgradeAndDescend(state, sound, upgradeId) {
+  if (state.levelIndex >= LEVEL_DEFINITIONS.length - 1) return;
+  const taken = applyLanternUpgrade(state.upgrades, upgradeId);
+  if (!taken) return;
+  sound.playUpgradeChime();
   startLevel(state, state.levelIndex + 1);
   state.mode = 'playing';
 }
@@ -164,6 +206,7 @@ function finishCurrentLevel(state, sound) {
     state.totalRelics += state.lastStats.relics;
     state.levelsFinished += 1;
   }
+  state.upgradeSelection = 0;
   state.mode = 'complete';
   sound.playFinishFanfare();
 }

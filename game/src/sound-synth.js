@@ -163,6 +163,13 @@ export function createSoundSynth() {
     tone(144, 0.9, 'triangle', 0.03, 96, 0.1);
   }
 
+  // A warm rising third: the lantern itself being rebuilt.
+  function playUpgradeChime() {
+    tone(659.25, 0.4, 'triangle', 0.1, null, 0);
+    tone(987.77, 0.5, 'triangle', 0.1, null, 0.12);
+    tone(1318.5, 0.65, 'sine', 0.07, null, 0.24);
+  }
+
   function playButtonClick() {
     tone(740, 0.09, 'triangle', 0.08, 980, 0);
   }
@@ -182,6 +189,7 @@ export function createSoundSynth() {
     playPortalWarp,
     playRelicChime,
     playStoneGrind,
+    playUpgradeChime,
     playButtonClick,
   };
 }

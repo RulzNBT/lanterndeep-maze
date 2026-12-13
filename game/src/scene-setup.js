@@ -16,6 +16,8 @@ export function applySceneFromUrl(state) {
     stageBiomeTwoScene(state);
   } else if (scene === 'biome3') {
     stageBiomeThreeScene(state);
+  } else if (scene === 'upgrade') {
+    stageUpgradeScene(state);
   } else if (scene === 'victory') {
     stageVictoryScene(state);
   } else {
@@ -187,6 +189,7 @@ function markFarthestRelicRecovered(state) {
 // all in frame at once, and the minimap is about half inked —
 // every system the game has, in the one image the judge sees first.
 function stageCoverScene(state) {
+  state.upgrades = { light: 1, oil: 0, swift: 0 };
   startLevel(state, 1);
   const path = solutionPath(state);
   state.player.x = 11.5;
@@ -268,6 +271,7 @@ function stageBiomeTwoScene(state) {
 // top wall, a rune portal and barred doors to the right, keys and
 // a sunken relic in frame, and a wisp closing in.
 function stageBiomeThreeScene(state) {
+  state.upgrades = { light: 2, oil: 2, swift: 1 };
   startLevel(state, 5);
   const path = solutionPath(state);
   state.player.x = 11.5;
@@ -301,6 +305,7 @@ function stageBiomeThreeScene(state) {
 // Victory: the run summary after the sixth gate — totals across all
 // six descents and the letter rank they earn.
 function stageVictoryScene(state) {
+  state.upgrades = { light: 2, oil: 2, swift: 1 };
   startLevel(state, 5);
   const path = solutionPath(state);
   const playerIndex = Math.max(0, path.length - 2);
@@ -326,5 +331,41 @@ function stageVictoryScene(state) {
   state.totalRelics = 14;
   state.totalScore = state.lastStats.score + 5240;
   state.statsCounted = true;
+  state.mode = 'complete';
+}
+
+// Upgrade choice: the Sunken Gallery gate just opened, two choices
+// already in the build (Bright Lens, Deep Reservoir), and the third
+// card decision waiting — stats strip, three stacking cards, and
+// the next descent named, over the explored teal maze.
+function stageUpgradeScene(state) {
+  state.upgrades = { light: 1, oil: 1, swift: 0 };
+  startLevel(state, 2);
+  const path = solutionPath(state);
+  const playerIndex = Math.max(0, path.length - 2);
+  teleportToPathTile(state, path, playerIndex);
+  inkExploredAlongPath(state, path, Math.floor(path.length * 0.62), 1, 2468, 0.2);
+  topUpExploredBranches(state, path, path.length - 1, 0.52, 1357);
+
+  state.timer = 168.4;
+  state.steps = 540;
+  state.oil = 61;
+  state.keysHeld = 0;
+  state.chalkLeft = Math.max(0, state.level.chalk - 3);
+  state.chalkUsed = 3;
+  state.compassLeft = Math.max(0, state.level.compass - 1);
+  state.relicsCollected = 2;
+  markFarthestRelicRecovered(state);
+  markFarthestRelicRecovered(state);
+  state.lastStats = buildLevelStats(state);
+  state.totalTime = 402.1;
+  state.totalSteps = 1218;
+  state.oilRemainingSum = 58 * 3;
+  state.levelsFinished = 3;
+  state.totalRelics = 5;
+  state.totalScore = state.lastStats.score + 2310;
+  state.statsCounted = true;
+  state.upgradeSelection = 1;
+  state.stingCooldownUntil = state.now + 30;
   state.mode = 'complete';
 }
