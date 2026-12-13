@@ -13,6 +13,8 @@ import {
 } from './lantern-lighting.js';
 import { drawParchmentMinimap } from './minimap.js';
 import { drawHeadsUpDisplay } from './hud.js';
+import { drawRunePortalGlowThroughDarkness, drawRunePortalRings } from './rune-portals.js';
+import { drawSunkenRelics } from './sunken-relics.js';
 
 export function renderGameFrame(ctx, state) {
   const camera = computeCamera(state);
@@ -28,16 +30,19 @@ export function renderGameFrame(ctx, state) {
   ctx.fillRect(0, 0, VIEW.playWidth, VIEW.height);
 
   drawMazeTiles(ctx, state, camera);
+  drawRunePortalRings(ctx, state, camera);
   drawChalkMarks(ctx, state, camera);
   drawExitGate(ctx, state, camera);
   drawLockedDoors(ctx, state, camera);
   drawPickups(ctx, state, camera);
+  drawSunkenRelics(ctx, state, camera);
   drawWisps(ctx, state, camera);
   drawPlayer(ctx, state, camera);
   drawParticles(ctx, state, camera);
   drawWarmLanternGlow(ctx, state);
   drawLanternDarkness(ctx, state);
   drawWallTorches(ctx, state, camera);
+  drawRunePortalGlowThroughDarkness(ctx, state, camera);
   drawExitBeacon(ctx, state);
   drawCompassPulse(ctx, state);
   drawStingFlash(ctx, state);
@@ -610,83 +615,175 @@ function drawWisps(ctx, state, camera) {
   }
 }
 
+// The lantern-bearer: a hooded figure whose cloak hem ripples as
+// they walk, scarf trailing against the direction of travel, boots
+// stepping under the hem, and the lantern swinging like a pendulum
+// from the outstretched hand. The silhouette stays inside one tile
+// and the amber lantern against the rust cloak reads at thumbnail
+// size in every biome.
 function drawPlayer(ctx, state, camera) {
   const palette = biomePaletteForLevel(state.levelIndex);
   const player = state.player;
-  const centreX = player.x * VIEW.tileSize - camera.x;
-  const bob = player.moving ? Math.abs(Math.sin(player.stepPhase)) * 4 : Math.sin(state.now * 2) * 1.2;
-  const centreY = player.y * VIEW.tileSize - camera.y - bob;
+  const groundX = player.x * VIEW.tileSize - camera.x;
+  const groundY = player.y * VIEW.tileSize - camera.y;
+  const stride = player.moving ? Math.sin(player.stepPhase) : 0;
+  const bob = player.moving
+    ? Math.abs(Math.cos(player.stepPhase)) * 3.5
+    : Math.sin(state.now * 2) * 1.2;
+  const centreX = groundX;
+  const centreY = groundY - bob;
   const facing = player.facing;
+  // Lean into the walk; the hem and scarf trail behind.
+  const lean = player.moving ? Math.max(-1, Math.min(1, player.vx / 3.45)) * 3 : 0;
+  const hemSway = player.moving ? Math.sin(player.stepPhase * 1.0) * 4 : Math.sin(state.now * 1.6) * 1.4;
+  const trail = player.moving ? -Math.max(-1, Math.min(1, player.vx / 3.45)) * 7 : 0;
 
-  // Soft shadow.
+  // Soft double shadow: wide faint pool, tighter core.
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.26)';
+  ctx.beginPath();
+  ctx.ellipse(groundX, groundY + 25, 25, 9, 0, 0, Math.PI * 2);
+  ctx.fill();
   ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
   ctx.beginPath();
-  ctx.ellipse(centreX, player.y * VIEW.tileSize - camera.y + 24, 20, 7, 0, 0, Math.PI * 2);
+  ctx.ellipse(groundX, groundY + 24, 17, 6.5, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Cloak.
-  const cloakGradient = ctx.createLinearGradient(0, centreY - 30, 0, centreY + 28);
-  cloakGradient.addColorStop(0, '#7c3f21');
-  cloakGradient.addColorStop(1, '#4a2412');
+  // Boots stepping out from under the hem, alternating with stride.
+  ctx.fillStyle = '#2a1608';
+  const bootLiftA = player.moving ? Math.max(0, stride) * 5 : 0;
+  const bootLiftB = player.moving ? Math.max(0, -stride) * 5 : 0;
+  ctx.beginPath();
+  ctx.ellipse(centreX - 8 + stride * 4, groundY + 24 - bootLiftA, 7, 4.2, 0, 0, Math.PI * 2);
+  ctx.ellipse(centreX + 8 - stride * 4, groundY + 24 - bootLiftB, 7, 4.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Cloak with a rippling hem: three scallops whose phase runs
+  // with the stride, the whole skirt trailing against travel.
+  const cloakGradient = ctx.createLinearGradient(0, centreY - 32, 0, centreY + 30);
+  cloakGradient.addColorStop(0, '#8a4a24');
+  cloakGradient.addColorStop(0.55, '#6b3418');
+  cloakGradient.addColorStop(1, '#42200e');
   ctx.fillStyle = cloakGradient;
   ctx.beginPath();
-  ctx.moveTo(centreX, centreY - 30);
-  ctx.quadraticCurveTo(centreX + 22, centreY - 6, centreX + 19, centreY + 27);
-  ctx.quadraticCurveTo(centreX, centreY + 33, centreX - 19, centreY + 27);
-  ctx.quadraticCurveTo(centreX - 22, centreY - 6, centreX, centreY - 30);
+  ctx.moveTo(centreX + lean, centreY - 31);
+  ctx.quadraticCurveTo(centreX + 23, centreY - 8, centreX + 20 + trail * 0.4, centreY + 22);
+  for (let i = 0; i <= 4; i++) {
+    const hemX = centreX + 20 + trail - i * 10;
+    const hemY = centreY + 27 + Math.sin(player.stepPhase * 1.4 + i * 1.7) * (player.moving ? 3.2 : 1.1) + hemSway * (i / 4 - 0.5);
+    ctx.quadraticCurveTo(hemX + 5, hemY + 4.5, hemX, hemY);
+  }
+  ctx.quadraticCurveTo(centreX - 23, centreY - 8, centreX + lean, centreY - 31);
   ctx.fill();
-  ctx.strokeStyle = 'rgba(255, 190, 110, 0.5)';
+  ctx.strokeStyle = 'rgba(255, 190, 110, 0.55)';
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  // Hood and shadowed face.
+  // Golden trim down the cloak opening and a belt with a buckle.
+  ctx.strokeStyle = 'rgba(250, 204, 21, 0.8)';
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.moveTo(centreX + lean + facing * 3, centreY - 12);
+  ctx.quadraticCurveTo(centreX + facing * 6, centreY + 8, centreX + facing * 4 + trail * 0.5, centreY + 25);
+  ctx.stroke();
+  ctx.fillStyle = '#2a1608';
+  ctx.fillRect(centreX - 13, centreY + 3, 26, 6);
+  ctx.fillStyle = '#f2c14e';
+  ctx.fillRect(centreX - 3.5, centreY + 3.8, 7, 4.4);
+
+  // Scarf streaming behind the hood, waving with the stride.
+  const scarfWave = Math.sin((player.moving ? player.stepPhase * 1.3 : state.now * 2.2)) * 4;
+  ctx.fillStyle = '#0f766e';
+  ctx.beginPath();
+  ctx.moveTo(centreX + lean - facing * 6, centreY - 16);
+  ctx.quadraticCurveTo(
+    centreX - facing * 24 + trail, centreY - 13 + scarfWave,
+    centreX - facing * 31 + trail * 1.4, centreY - 4 + scarfWave * 1.5
+  );
+  ctx.quadraticCurveTo(
+    centreX - facing * 22 + trail, centreY - 6 + scarfWave,
+    centreX - facing * 7, centreY - 9
+  );
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(94, 234, 212, 0.65)';
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+
+  // Pointed hood, shadowed face, eyes glancing toward travel.
   ctx.fillStyle = '#5d2f16';
   ctx.beginPath();
-  ctx.arc(centreX, centreY - 19, 15, 0, Math.PI * 2);
+  ctx.moveTo(centreX + lean - 15, centreY - 12);
+  ctx.quadraticCurveTo(centreX + lean - 14, centreY - 30, centreX + lean - facing * 3, centreY - 38);
+  ctx.quadraticCurveTo(centreX + lean + 13, centreY - 32, centreX + lean + 15, centreY - 12);
+  ctx.quadraticCurveTo(centreX + lean, centreY - 6, centreX + lean - 15, centreY - 12);
   ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 190, 110, 0.6)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
   ctx.fillStyle = '#1d1008';
   ctx.beginPath();
-  ctx.arc(centreX + facing * 2, centreY - 17, 10, 0, Math.PI * 2);
+  ctx.ellipse(centreX + lean + facing * 2.5, centreY - 17, 9.5, 10.5, 0, 0, Math.PI * 2);
   ctx.fill();
+  const lookX = Math.max(-2.5, Math.min(2.5, player.vx * 1.1));
+  const lookY = Math.max(-1.8, Math.min(1.8, player.vy * 0.8));
   ctx.fillStyle = '#ffd98a';
   ctx.beginPath();
-  ctx.arc(centreX + facing * 5 - 3.5, centreY - 18, 1.9, 0, Math.PI * 2);
-  ctx.arc(centreX + facing * 5 + 3.5, centreY - 18, 1.9, 0, Math.PI * 2);
+  ctx.arc(centreX + lean + facing * 4.5 - 3.6 + lookX, centreY - 18 + lookY, 2, 0, Math.PI * 2);
+  ctx.arc(centreX + lean + facing * 4.5 + 3.6 + lookX, centreY - 18 + lookY, 2, 0, Math.PI * 2);
   ctx.fill();
 
-  // The lantern, held out in front, swinging as the player walks.
-  const swing = player.moving ? Math.sin(player.stepPhase) * 4 : Math.sin(state.now * 1.7) * 1.6;
-  const lanternX = centreX + facing * 26;
-  const lanternY = centreY + 6 + swing;
-  ctx.strokeStyle = '#3a2410';
-  ctx.lineWidth = 4;
+  // The lantern swings from the outstretched hand like a pendulum,
+  // counter-phase to the stride, wider the faster the walk.
+  const swingAngle = player.moving
+    ? Math.sin(player.stepPhase) * 0.42
+    : Math.sin(state.now * 1.7) * 0.1;
+  const handX = centreX + facing * 15;
+  const handY = centreY - 4;
+  const lanternX = handX + facing * 13 + Math.sin(swingAngle) * 15;
+  const lanternY = handY + 13 + Math.cos(swingAngle) * 4;
+  ctx.strokeStyle = '#4a2412';
+  ctx.lineWidth = 7;
+  ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.moveTo(centreX + facing * 10, centreY - 2);
-  ctx.lineTo(lanternX, lanternY - 12);
+  ctx.moveTo(centreX + facing * 8, centreY - 8);
+  ctx.lineTo(handX, handY);
+  ctx.stroke();
+  ctx.lineCap = 'butt';
+  ctx.strokeStyle = '#2b1c0c';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(handX, handY);
+  ctx.lineTo(lanternX, lanternY - 14);
   ctx.stroke();
 
   const flame = state.oil > 0 ? 1 : 0.35;
-  const lanternGlow = ctx.createRadialGradient(lanternX, lanternY, 0, lanternX, lanternY, 44 * flame);
+  const lanternGlow = ctx.createRadialGradient(lanternX, lanternY, 0, lanternX, lanternY, 46 * flame);
   lanternGlow.addColorStop(0, 'rgba(' + palette.lanternRgb + ', 0.95)');
   lanternGlow.addColorStop(0.4, 'rgba(' + palette.lanternRgb + ', 0.45)');
   lanternGlow.addColorStop(1, 'rgba(' + palette.lanternRgb + ', 0)');
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
   ctx.fillStyle = lanternGlow;
-  ctx.fillRect(lanternX - 46, lanternY - 46, 92, 92);
+  ctx.fillRect(lanternX - 48, lanternY - 48, 96, 96);
   ctx.restore();
 
+  // Lantern cage, tilted with the swing.
+  ctx.save();
+  ctx.translate(lanternX, lanternY);
+  ctx.rotate(swingAngle * 0.55);
   ctx.strokeStyle = '#2b1c0c';
   ctx.lineWidth = 3;
-  ctx.strokeRect(lanternX - 9, lanternY - 13, 18, 26);
+  ctx.strokeRect(-9, -13, 18, 26);
   ctx.fillStyle = state.oil > 0 ? palette.lantern : '#8a6a3b';
-  ctx.fillRect(lanternX - 6, lanternY - 9, 12, 18);
+  ctx.fillRect(-6, -9, 12, 18);
   ctx.fillStyle = '#fff3c4';
   ctx.beginPath();
-  ctx.ellipse(lanternX, lanternY, 3.6 * flame + 1, 6.5 * flame + 1.5, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 0, 3.6 * flame + 1, 6.5 * flame + 1.5, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = '#2b1c0c';
-  ctx.fillRect(lanternX - 11, lanternY - 17, 22, 5);
+  ctx.fillRect(-11, -17, 22, 5);
+  ctx.fillRect(-8, 13, 16, 4);
+  ctx.restore();
 }
 
 function drawParticles(ctx, state, camera) {

@@ -65,6 +65,7 @@ export const LEVEL_DEFINITIONS = [
     loopCount: 2,
     chalk: 6,
     compass: 3,
+    portalPairs: 0,
   },
   {
     name: 'Mossless Halls',
@@ -80,6 +81,7 @@ export const LEVEL_DEFINITIONS = [
     loopCount: 3,
     chalk: 6,
     compass: 3,
+    portalPairs: 1,
   },
   {
     name: 'The Sunken Gallery',
@@ -95,6 +97,7 @@ export const LEVEL_DEFINITIONS = [
     loopCount: 4,
     chalk: 7,
     compass: 3,
+    portalPairs: 1,
   },
   {
     name: 'Choir of Locked Doors',
@@ -110,6 +113,7 @@ export const LEVEL_DEFINITIONS = [
     loopCount: 5,
     chalk: 7,
     compass: 4,
+    portalPairs: 1,
   },
   {
     name: 'The Violet Deep',
@@ -125,6 +129,7 @@ export const LEVEL_DEFINITIONS = [
     loopCount: 6,
     chalk: 8,
     compass: 4,
+    portalPairs: 2,
   },
   {
     name: 'Gate of the Last Oil',
@@ -140,5 +145,6 @@ export const LEVEL_DEFINITIONS = [
     loopCount: 7,
     chalk: 8,
     compass: 4,
+    portalPairs: 2,
   },
 ];

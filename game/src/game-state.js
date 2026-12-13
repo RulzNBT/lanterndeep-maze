@@ -15,6 +15,8 @@ export function createGameState() {
     player: { x: 1.5, y: 1.5, vx: 0, vy: 0, facing: 1, moving: false, stepPhase: 0 },
     camera: { x: 0, y: 0 },
     keysHeld: 0,
+    relicsCollected: 0,
+    portalCooldownUntil: 0,
     chalkLeft: 0,
     chalkUsed: 0,
     compassLeft: 0,
@@ -39,6 +41,7 @@ export function createGameState() {
     mouseX: 0,
     mouseY: 0,
     totalScore: 0,
+    totalRelics: 0,
     totalTime: 0,
     totalSteps: 0,
     oilRemainingSum: 0,
@@ -81,6 +84,8 @@ export function startLevel(state, levelIndex) {
     stepPhase: 0,
   };
   state.keysHeld = 0;
+  state.relicsCollected = 0;
+  state.portalCooldownUntil = 0;
   state.chalkLeft = state.level.chalk;
   state.chalkUsed = 0;
   state.compassLeft = state.level.compass;
@@ -209,7 +214,8 @@ export function buildLevelStats(state) {
       900 +
         state.levelIndex * 300 +
         state.oil * 6 +
-        state.chalkLeft * 25 -
+        state.chalkLeft * 25 +
+        state.relicsCollected * 150 -
         state.timer * 2.2 -
         state.steps * 0.6
     )
@@ -221,6 +227,7 @@ export function buildLevelStats(state) {
     steps: state.steps,
     oilLeft: Math.round(state.oil),
     chalkUsed: state.chalkUsed,
+    relics: state.relicsCollected,
     score,
     isFinalLevel: state.levelIndex >= LEVEL_DEFINITIONS.length - 1,
   };
@@ -242,13 +249,18 @@ export function buildRunSummary(state) {
   const averageOil = state.oilRemainingSum / levels;
   const pacePoints = Math.max(0, 90 - state.totalTime / 15);
   const economyPoints = Math.max(0, 70 - state.totalSteps / 80);
-  const rankPoints = averageOil + pacePoints + economyPoints;
+  // Relics reward the explorer: each recovered diamond is worth
+  // a little over a rank point, so a thorough run can lift a
+  // borderline grade but never carry a sloppy one alone.
+  const relicPoints = state.totalRelics * 1.2;
+  const rankPoints = averageOil + pacePoints + economyPoints + relicPoints;
   const rank = rankPoints >= 125 ? 'S' : rankPoints >= 95 ? 'A' : rankPoints >= 65 ? 'B' : 'C';
   return {
     totalTime: state.totalTime,
     totalSteps: state.totalSteps,
     averageOil: Math.round(averageOil),
     totalScore: state.totalScore,
+    totalRelics: state.totalRelics,
     rank,
   };
 }

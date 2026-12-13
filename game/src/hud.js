@@ -3,6 +3,7 @@
 // the frame is shrunk to a thumbnail.
 import { VIEW, formatRaceTime } from './game-state.js';
 import { LEVEL_DEFINITIONS, biomePaletteForLevel } from './level-definitions.js';
+import { RELICS_PER_LEVEL } from './sunken-relics.js';
 
 export function drawHeadsUpDisplay(ctx, state) {
   const panelX = VIEW.panelX;
@@ -93,12 +94,17 @@ function drawOilMeter(ctx, state, panelX) {
 
 function drawToolCounts(ctx, state, panelX) {
   const tools = [
-    { label: 'KEYS', count: state.keysHeld, draw: drawKeyIcon },
-    { label: 'CHALK', count: state.chalkLeft, draw: drawChalkIcon },
-    { label: 'COMPASS', count: state.compassLeft, draw: drawCompassIcon },
+    { label: 'KEYS', count: '×' + state.keysHeld, draw: drawKeyIcon },
+    { label: 'CHALK', count: '×' + state.chalkLeft, draw: drawChalkIcon },
+    { label: 'COMPASS', count: '×' + state.compassLeft, draw: drawCompassIcon },
+    {
+      label: 'RELICS',
+      count: state.relicsCollected + '/' + RELICS_PER_LEVEL,
+      draw: drawRelicIcon,
+    },
   ];
-  const boxWidth = 82;
-  const gap = 7;
+  const boxWidth = 61;
+  const gap = 5;
   const startX = panelX + 20;
   const boxY = 522;
   tools.forEach((tool, index) => {
@@ -108,13 +114,13 @@ function drawToolCounts(ctx, state, panelX) {
     ctx.strokeStyle = 'rgba(143, 155, 214, 0.5)';
     ctx.lineWidth = 1.5;
     ctx.strokeRect(boxX, boxY, boxWidth, 72);
-    tool.draw(ctx, boxX + 24, boxY + 30);
+    tool.draw(ctx, boxX + 17, boxY + 28);
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffffff';
-    ctx.font = '800 30px ui-monospace, monospace';
-    ctx.fillText('×' + tool.count, boxX + 58, boxY + 32);
+    ctx.font = '800 23px ui-monospace, monospace';
+    ctx.fillText(tool.count, boxX + 42, boxY + 30);
     ctx.fillStyle = '#aeb8e8';
-    ctx.font = '700 13px system-ui, sans-serif';
+    ctx.font = '700 11px system-ui, sans-serif';
     ctx.fillText(tool.label, boxX + boxWidth / 2, boxY + 60);
   });
 }
@@ -132,6 +138,28 @@ function drawKeyIcon(ctx, x, y) {
   ctx.lineTo(x + 14, y + 3);
   ctx.moveTo(x + 12, y + 12);
   ctx.lineTo(x + 18, y + 7);
+  ctx.stroke();
+}
+
+function drawRelicIcon(ctx, x, y) {
+  ctx.beginPath();
+  ctx.moveTo(x, y - 15);
+  ctx.lineTo(x + 10, y - 3);
+  ctx.lineTo(x, y + 15);
+  ctx.lineTo(x - 10, y - 3);
+  ctx.closePath();
+  ctx.fillStyle = '#facc15';
+  ctx.fill();
+  ctx.strokeStyle = '#713f12';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(113, 63, 18, 0.8)';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(x - 10, y - 3);
+  ctx.lineTo(x + 10, y - 3);
+  ctx.moveTo(x, y - 15);
+  ctx.lineTo(x, y + 15);
   ctx.stroke();
 }
 

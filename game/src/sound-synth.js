@@ -141,6 +141,20 @@ export function createSoundSynth() {
     });
   }
 
+  function playPortalWarp() {
+    tone(392, 0.5, 'sine', 0.1, 1568, 0);
+    tone(1568, 0.55, 'triangle', 0.07, 523, 0.12);
+    tone(2093, 0.4, 'sine', 0.045, 2637, 0.2);
+    noiseBurst(0.35, 0.035, 3200, 0);
+  }
+
+  function playRelicChime() {
+    tone(1318.5, 0.34, 'triangle', 0.11, null, 0);
+    tone(1760, 0.4, 'sine', 0.1, null, 0.09);
+    tone(2637, 0.55, 'sine', 0.08, null, 0.18);
+    tone(3520, 0.5, 'triangle', 0.04, null, 0.27);
+  }
+
   function playButtonClick() {
     tone(740, 0.09, 'triangle', 0.08, 980, 0);
   }
@@ -157,6 +171,8 @@ export function createSoundSynth() {
     playCompassPulse,
     playChalkScratch,
     playFinishFanfare,
+    playPortalWarp,
+    playRelicChime,
     playButtonClick,
   };
 }

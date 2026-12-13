@@ -103,6 +103,7 @@ function handleClicks(state, input, sound) {
 
 function beginNewDescent(state, sound) {
   state.totalScore = 0;
+  state.totalRelics = 0;
   state.totalTime = 0;
   state.totalSteps = 0;
   state.oilRemainingSum = 0;
@@ -158,6 +159,7 @@ function finishCurrentLevel(state, sound) {
     state.totalTime += state.lastStats.time;
     state.totalSteps += state.lastStats.steps;
     state.oilRemainingSum += state.lastStats.oilLeft;
+    state.totalRelics += state.lastStats.relics;
     state.levelsFinished += 1;
   }
   state.mode = 'complete';

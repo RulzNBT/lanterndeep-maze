@@ -8,7 +8,10 @@ Lanterndeep is a maze game about carrying a lantern through dark stone
 labyrinths to a glowing teal exit gate before the oil runs out. Six levels
 grow larger and darker; locked doors and keys reroute you, patrolling wisps
 steal your time and oil, chalk marks your dead ends, and a parchment map
-fills in as you explore. Pure canvas and WebAudio, no libraries, no network.
+fills in as you explore. From the second descent, paired magenta rune
+portals fold the dark between distant corridors, and three gold sunken
+relics hide in each level's dead ends — bonus oil and a better run rank
+for the player who explores. Pure canvas and WebAudio, no libraries, no network.
 
 ## Run it
 

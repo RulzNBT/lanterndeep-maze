@@ -3,6 +3,8 @@
 // and the compass pulse.
 import { VIEW, showMessage, spawnParticleBurst, tileKey } from './game-state.js';
 import { doorAtTile, isWallTile } from './maze-generator.js';
+import { updateRunePortalTravel } from './rune-portals.js';
+import { checkSunkenRelicPickups } from './sunken-relics.js';
 
 export function updatePlayerMovement(state, input, dt, sound) {
   const player = state.player;
@@ -45,6 +47,8 @@ export function updatePlayerMovement(state, input, dt, sound) {
   }
 
   burnLanternOil(state, dt, hurrying && player.moving);
+  updateRunePortalTravel(state, sound);
+  checkSunkenRelicPickups(state, sound);
   checkPickups(state, sound);
   checkLockedDoors(state, sound);
   checkExitGate(state);

@@ -25,13 +25,15 @@ export function drawTitleScreen(ctx, state) {
 
   drawHowToPlayPanel(ctx, state);
 
-  const button = { id: 'start', x: centreX - 170, y: 566, width: 340, height: 64 };
+  const button = { id: 'start', x: centreX - 170, y: 558, width: 340, height: 62 };
   state.buttons = [button];
   drawScreenButton(ctx, state, button, 'BEGIN THE DESCENT');
 
-  ctx.fillStyle = '#aeb8e8';
+  ctx.fillStyle = 'rgba(10, 12, 30, 0.82)';
+  ctx.fillRect(centreX - 92, 630, 184, 32);
+  ctx.fillStyle = '#dbe2ff';
   ctx.font = '600 18px system-ui, sans-serif';
-  ctx.fillText('or press ENTER', centreX, 662);
+  ctx.fillText('or press ENTER', centreX, 646);
 }
 
 function drawHowToPlayPanel(ctx, state) {
@@ -39,8 +41,8 @@ function drawHowToPlayPanel(ctx, state) {
   // of the HUD panel instead of sliding underneath it.
   const panelWidth = 780;
   const panelX = (VIEW.playWidth - panelWidth) / 2;
-  const panelY = 300;
-  const panelHeight = 238;
+  const panelY = 290;
+  const panelHeight = 254;
   ctx.fillStyle = 'rgba(13, 16, 38, 0.88)';
   ctx.fillRect(panelX, panelY, panelWidth, panelHeight);
   ctx.strokeStyle = 'rgba(255, 217, 138, 0.55)';
@@ -53,11 +55,13 @@ function drawHowToPlayPanel(ctx, state) {
     ['Keys & doors', 'Brass keys open barred gates blocking the route'],
     ['Wisps', 'A violet sting costs +10s and splashes oil away'],
     ['Tools', 'SPACE chalk · C compass arc to the gate'],
+    ['Rune portals', 'Magenta rings fold the dark — step in, step out far away'],
+    ['Sunken relics', 'Gold diamonds in dead ends: bonus oil, better rank'],
     ['Oil', 'Empty oil dims and slows you — the run goes on'],
   ];
   ctx.textBaseline = 'middle';
   rows.forEach((row, index) => {
-    const rowY = panelY + 34 + index * 35;
+    const rowY = panelY + 27 + index * 30;
     ctx.textAlign = 'right';
     ctx.fillStyle = '#ffd98a';
     ctx.font = '800 20px system-ui, sans-serif';
@@ -78,8 +82,8 @@ export function drawLevelCompleteScreen(ctx, state) {
   }
   const panelWidth = 680;
   const panelX = (VIEW.playWidth - panelWidth) / 2;
-  const panelY = 96;
-  const panelHeight = 528;
+  const panelY = 72;
+  const panelHeight = 576;
   drawSummaryPanel(ctx, panelX, panelY, panelWidth, panelHeight);
 
   ctx.textAlign = 'center';
@@ -100,9 +104,10 @@ export function drawLevelCompleteScreen(ctx, state) {
     ['Steps', String(stats.steps)],
     ['Oil remaining', stats.oilLeft + '%'],
     ['Chalk used', String(stats.chalkUsed)],
+    ['Sunken relics', stats.relics + ' / 3'],
     ['Level score', String(stats.score)],
   ];
-  drawStatRows(ctx, rows, panelX, panelY + 168, panelWidth);
+  drawStatRows(ctx, rows, panelX, panelY + 162, panelWidth);
 
   const button = {
     id: 'next-level',
@@ -142,9 +147,10 @@ function drawRunSummaryScreen(ctx, state, stats) {
     ['Total time', formatRaceTime(summary.totalTime)],
     ['Total steps', String(summary.totalSteps)],
     ['Average oil remaining', summary.averageOil + '%'],
+    ['Sunken relics recovered', summary.totalRelics + ' / 18'],
     ['Total score', String(summary.totalScore)],
   ];
-  drawStatRows(ctx, rows, panelX, panelY + 292, panelWidth);
+  drawStatRows(ctx, rows, panelX, panelY + 286, panelWidth);
 
   const button = {
     id: 'play-again',

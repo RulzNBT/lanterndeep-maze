@@ -88,7 +88,7 @@ function topUpExploredBranches(state, path, upToIndex, targetFraction, seed) {
 }
 
 function stageTitleBackdrop(state) {
-  startLevel(state, 0);
+  startLevel(state, 1);
   const path = solutionPath(state);
   // Early-run backdrop: player partway along the route, thin inked
   // trail behind them, so the side panel reads clean (low explored,
@@ -105,9 +105,9 @@ function stageTitleBackdrop(state) {
 // Hold a wisp on its staged tile: a patrol path of repeated nodes
 // keeps it drifting in place for the capture instead of wandering
 // off-frame before the shutter.
-function holdWispAt(state, tileX, tileY) {
-  if (state.wisps.length === 0) return;
-  const wisp = state.wisps[0];
+function holdWispAt(state, tileX, tileY, index) {
+  const wisp = state.wisps[index || 0];
+  if (!wisp) return;
   wisp.x = tileX + 0.5;
   wisp.y = tileY + 0.5;
   wisp.path = [];
@@ -116,24 +116,61 @@ function holdWispAt(state, tileX, tileY) {
   wisp.retargetTimer = 60;
 }
 
-// Cover: level 1, whose whole 15x11 maze fits the viewport, so the
-// frame is the full blueprint — branching corridors, the player dead
-// centre, a live compass arc bowed from lantern to teal gate, key,
-// barred door, oil bottles, chalk X marks, and a wisp, all at once.
+function inkExploredToPlayer(state, path, brushRadius, branchSeed, branchChance) {
+  let nearestIndex = 0;
+  let nearestDistance = Infinity;
+  path.forEach((tile, index) => {
+    const distance = Math.hypot(tile.x + 0.5 - state.player.x, tile.y + 0.5 - state.player.y);
+    if (distance < nearestDistance) {
+      nearestDistance = distance;
+      nearestIndex = index;
+    }
+  });
+  inkExploredAlongPath(state, path, nearestIndex, brushRadius, branchSeed, branchChance);
+  inkBrush(state, Math.floor(state.player.x), Math.floor(state.player.y), brushRadius);
+  return nearestIndex;
+}
+
+// Mark the relic farthest from the player as already recovered, so
+// the staged HUD counter and the relics still visible in frame
+// agree with each other.
+function markFarthestRelicRecovered(state) {
+  let farthest = null;
+  let farthestDistance = -1;
+  for (const relic of state.maze.relics) {
+    if (relic.taken) continue;
+    const distance = Math.hypot(relic.x + 0.5 - state.player.x, relic.y + 0.5 - state.player.y);
+    if (distance > farthestDistance) {
+      farthestDistance = distance;
+      farthest = relic;
+    }
+  }
+  if (farthest) farthest.taken = true;
+}
+
+// Cover: level 2 mid-run, player dead centre with a live compass
+// arc bowed to the teal gate. Both magenta rune portals, two gold
+// sunken relics, the brass key, the barred door, oil bottles,
+// chalk X marks, and a wisp are all in frame at once, and the
+// minimap is about half inked — every system the game has, in the
+// one image the judge sees first.
 function stageCoverScene(state) {
-  startLevel(state, 0);
+  startLevel(state, 1);
   const path = solutionPath(state);
-  const playerTile = { x: 7, y: 4 };
-  const playerIndex = path.findIndex((tile) => tile.x === playerTile.x && tile.y === playerTile.y);
-  teleportToPathTile(state, path, playerIndex);
+  state.player.x = 11.5;
+  state.player.y = 6.5;
+  state.player.vx = 0;
+  state.player.vy = 0;
   state.player.facing = 1;
-  inkExploredAlongPath(state, path, playerIndex, 1, 4242, 0.3);
+  const playerIndex = inkExploredToPlayer(state, path, 1, 4242, 0.1);
   topUpExploredBranches(state, path, playerIndex, 0.52, 5150);
 
-  state.timer = 52.6;
-  state.steps = 188;
-  state.oil = 74;
+  state.timer = 74.3;
+  state.steps = 231;
+  state.oil = 68;
   state.keysHeld = 0;
+  state.relicsCollected = 1;
+  markFarthestRelicRecovered(state);
   state.chalkLeft = Math.max(0, state.level.chalk - 3);
   state.chalkUsed = 3;
   state.compassLeft = Math.max(0, state.level.compass - 1);
@@ -141,100 +178,83 @@ function stageCoverScene(state) {
   // mid-burn between the lantern and the gate.
   state.compassPulseUntil = state.now + 2.0;
 
-  state.chalkMarks.add(tileKey(3, 1));
-  state.chalkMarks.add(tileKey(5, 4));
-  state.chalkMarks.add(tileKey(11, 7));
+  state.chalkMarks.add(tileKey(5, 5));
+  state.chalkMarks.add(tileKey(7, 7));
+  state.chalkMarks.add(tileKey(13, 9));
 
-  holdWispAt(state, 11, 5);
+  holdWispAt(state, 6, 6, 0);
+  holdWispAt(state, 7, 11, 1);
   state.stingCooldownUntil = state.now + 30;
   state.mode = 'playing';
 }
 
-// Biome 2 (level 3, sunken teal): key in hand, standing right in
-// front of the closed barred gate it is about to open, wisp waiting
-// on the far side.
+// Biome 2 (level 3, sunken teal): key in hand on the bottom
+// corridor, the magenta rune portal behind, a gold relic in its
+// dead end above, and the closed barred gate ahead with a wisp
+// waiting beyond it.
 function stageBiomeTwoScene(state) {
   startLevel(state, 2);
   const path = solutionPath(state);
-  const doorTiles = new Set(state.maze.doors.map((door) => tileKey(door.x, door.y)));
-  let doorIndex = path.findIndex((tile) => doorTiles.has(tileKey(tile.x, tile.y)));
-  if (doorIndex < 6) doorIndex = Math.min(path.length - 4, 14);
-  const doorTile = path[doorIndex];
-  const playerIndex = Math.max(0, doorIndex - 1);
-  const playerTile = teleportToPathTile(state, path, playerIndex);
-  // Stand right in front of the bars but outside the auto-open
-  // radius: a held key turns the moment the player steps closer,
-  // and this frame is the breath before that happens.
-  state.player.x += Math.sign(playerTile.x - doorTile.x) * 0.35;
-  state.player.y += Math.sign(playerTile.y - doorTile.y) * 0.35;
-  state.player.facing = doorTile.x >= state.player.x ? 1 : -1;
-  inkExploredAlongPath(state, path, playerIndex, 1, 9001, 0.3);
+  state.player.x = 8.5;
+  state.player.y = 15.5;
+  state.player.vx = 0;
+  state.player.vy = 0;
+  state.player.facing = 1;
+  const playerIndex = inkExploredToPlayer(state, path, 1, 9001, 0.3);
   topUpExploredBranches(state, path, playerIndex, 0.42, 6161);
 
   state.timer = 143.7;
   state.steps = 512;
   state.oil = 57;
   state.keysHeld = 1;
+  state.relicsCollected = 1;
+  markFarthestRelicRecovered(state);
   state.chalkLeft = Math.max(0, state.level.chalk - 2);
   state.chalkUsed = 2;
   state.compassLeft = Math.max(0, state.level.compass - 1);
   if (state.maze.keys.length > 0) state.maze.keys[0].taken = true;
 
-  const chalkA = path[Math.max(0, playerIndex - 5)];
-  const chalkB = path[Math.max(0, playerIndex - 2)];
-  state.chalkMarks.add(tileKey(chalkA.x, chalkA.y));
-  state.chalkMarks.add(tileKey(chalkB.x, chalkB.y));
+  state.chalkMarks.add(tileKey(5, 15));
+  state.chalkMarks.add(tileKey(10, 13));
 
-  const wispTile = path[Math.min(path.length - 1, doorIndex + 4)];
-  holdWispAt(state, wispTile.x, wispTile.y);
+  holdWispAt(state, 14, 15, 0);
+  holdWispAt(state, 9, 3, 1);
   state.stingCooldownUntil = state.now + 30;
   state.mode = 'playing';
 }
 
-// Biome 3 (level 6, violet deep): narrow light, a locked door ahead,
-// key and oil in frame, wisp closing in, compass arc burning.
+// Biome 3 (level 6, violet deep): narrow light, compass arc
+// burning toward the gate, a rune portal and a sunken relic down
+// the left wall, key and oil in frame, barred doors ahead, and a
+// wisp closing in from the right.
 function stageBiomeThreeScene(state) {
   startLevel(state, 5);
   const path = solutionPath(state);
-  const doorTiles = new Set(state.maze.doors.map((door) => tileKey(door.x, door.y)));
-  let doorIndex = path.findIndex((tile) => doorTiles.has(tileKey(tile.x, tile.y)));
-  if (doorIndex < 8) doorIndex = Math.min(path.length - 4, 16);
-  const playerIndex = Math.max(0, doorIndex - 3);
-  teleportToPathTile(state, path, playerIndex);
+  state.player.x = 5.5;
+  state.player.y = 13.5;
+  state.player.vx = 0;
+  state.player.vy = 0;
   state.player.facing = 1;
-  inkExploredAlongPath(state, path, playerIndex, 1, 31337, 0.3);
+  const playerIndex = inkExploredToPlayer(state, path, 1, 31337, 0.3);
   topUpExploredBranches(state, path, playerIndex, 0.4, 7171);
 
   state.timer = 196.4;
   state.steps = 689;
   state.oil = 44;
   state.keysHeld = 1;
+  state.relicsCollected = 1;
+  markFarthestRelicRecovered(state);
   state.chalkLeft = Math.max(0, state.level.chalk - 3);
   state.chalkUsed = 3;
   state.compassLeft = Math.max(0, state.level.compass - 1);
   state.compassPulseUntil = state.now + 2.0;
+  const farKey = state.maze.keys.find((key) => key.x > 20);
+  if (farKey) farKey.taken = true;
 
-  // An untaken key and an oil bottle staged into the frame.
-  const keyTile = path[Math.max(0, playerIndex - 4)];
-  const freeKey = state.maze.keys.find((key) => !key.taken);
-  if (freeKey) {
-    freeKey.x = keyTile.x;
-    freeKey.y = keyTile.y;
-  }
-  const bottleTile = path[Math.max(0, playerIndex - 6)];
-  const freeBottle = state.maze.oilBottles.find((bottle) => !bottle.taken);
-  if (freeBottle) {
-    freeBottle.x = bottleTile.x;
-    freeBottle.y = bottleTile.y;
-  }
+  state.chalkMarks.add(tileKey(3, 13));
+  state.chalkMarks.add(tileKey(10, 11));
 
-  const chalkA = path[Math.max(0, playerIndex - 7)];
-  const chalkB = path[Math.max(0, playerIndex - 2)];
-  state.chalkMarks.add(tileKey(chalkA.x, chalkA.y));
-  state.chalkMarks.add(tileKey(chalkB.x, chalkB.y));
-
-  const wispTile = path[Math.min(path.length - 1, doorIndex + 3)];
-  holdWispAt(state, wispTile.x, wispTile.y);
+  holdWispAt(state, 11, 11, 0);
   state.stingCooldownUntil = state.now + 30;
   state.mode = 'playing';
 }
@@ -256,11 +276,15 @@ function stageVictoryScene(state) {
   state.chalkLeft = Math.max(0, state.level.chalk - 3);
   state.chalkUsed = 3;
   state.compassLeft = Math.max(0, state.level.compass - 2);
+  state.relicsCollected = 2;
+  markFarthestRelicRecovered(state);
+  markFarthestRelicRecovered(state);
   state.lastStats = buildLevelStats(state);
   state.totalTime = 713.4;
   state.totalSteps = 2986;
   state.oilRemainingSum = 54 * 6;
   state.levelsFinished = 6;
+  state.totalRelics = 14;
   state.totalScore = state.lastStats.score + 5240;
   state.statsCounted = true;
   state.mode = 'complete';

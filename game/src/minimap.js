@@ -51,6 +51,8 @@ export function drawParchmentMinimap(ctx, state, rect) {
     ctx.stroke();
   }
 
+  drawPortalMarkers(ctx, state, originX, originY, cell);
+  drawRelicMarkers(ctx, state, originX, originY, cell);
   drawGateMarker(ctx, state, originX, originY, cell);
   drawPlayerMarker(ctx, state, originX, originY, cell);
 
@@ -79,6 +81,50 @@ function drawParchmentSheet(ctx, state, rect) {
   ctx.fillText('EXPLORED MAP', rect.x + 14, rect.y + 17);
   ctx.textAlign = 'right';
   ctx.fillText(exploredPercent + '%  ·  N ↑', rect.x + rect.width - 14, rect.y + 17);
+}
+
+// Portal rings are plotted whether explored or not — like the
+// gate, their magic is meant to be findable — as magenta rings.
+function drawPortalMarkers(ctx, state, originX, originY, cell) {
+  for (const portal of state.maze.portals) {
+    const centreX = originX + (portal.x + 0.5) * cell;
+    const centreY = originY + (portal.y + 0.5) * cell;
+    const radius = Math.max(5, cell * 0.6);
+    ctx.fillStyle = '#d946ef';
+    ctx.strokeStyle = '#701a75';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(centreX, centreY, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#fdf4ff';
+    ctx.beginPath();
+    ctx.arc(centreX, centreY, radius * 0.38, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+// Relics stay honest fog-of-war: a gold diamond is inked only
+// once the lantern has actually touched its dead end.
+function drawRelicMarkers(ctx, state, originX, originY, cell) {
+  for (const relic of state.maze.relics) {
+    if (relic.taken) continue;
+    if (!state.explored.has(tileKey(relic.x, relic.y))) continue;
+    const centreX = originX + (relic.x + 0.5) * cell;
+    const centreY = originY + (relic.y + 0.5) * cell;
+    const reach = Math.max(5.5, cell * 0.62);
+    ctx.beginPath();
+    ctx.moveTo(centreX, centreY - reach);
+    ctx.lineTo(centreX + reach * 0.72, centreY);
+    ctx.lineTo(centreX, centreY + reach);
+    ctx.lineTo(centreX - reach * 0.72, centreY);
+    ctx.closePath();
+    ctx.fillStyle = '#eab308';
+    ctx.fill();
+    ctx.strokeStyle = '#713f12';
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+  }
 }
 
 function drawGateMarker(ctx, state, originX, originY, cell) {

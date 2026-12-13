@@ -16,6 +16,8 @@
 // their exact layout; a loop-free maze is a tree whose solution
 // path always offers cut tiles, so the retry always terminates.
 import { createSeededRandom } from './seeded-random.js';
+import { placePairedRunePortals } from './rune-portals.js';
+import { placeSunkenRelicsInDeadEnds } from './sunken-relics.js';
 
 export function generateMazeWithSeed(level) {
   let bestValid = null;
@@ -85,7 +87,11 @@ function buildMazeAttempt(level, seed, loopCount) {
     level.wispCount, taken, 6, rng
   ).map((tile) => ({ x: tile.x, y: tile.y }));
 
-  return {
+  // Portals and relics are placed last, on tiles nothing else
+  // claimed, so the key/door/bottle/wisp layout above is exactly
+  // what it was before they existed. Both are optional: the BFS
+  // solvability of the maze itself is untouched.
+  const maze = {
     width,
     height,
     tiles,
@@ -97,7 +103,12 @@ function buildMazeAttempt(level, seed, loopCount) {
     wispSpawns,
     floorTiles,
     maxDistance,
+    portals: [],
+    relics: [],
   };
+  maze.portals = placePairedRunePortals(maze, level, taken, rng);
+  maze.relics = placeSunkenRelicsInDeadEnds(maze, taken, rng);
+  return maze;
 }
 
 function carveBacktrackerMaze(tiles, width, height, rng) {
